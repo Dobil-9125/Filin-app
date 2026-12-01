@@ -1,0 +1,68 @@
+-- FILIN 인스타 댓글 자동 DM 표 SQL
+-- Supabase(서울 프로젝트) 대시보드 → SQL Editor → New query 에 전체를 붙여 넣고 Run 을 누르세요.
+-- 한 번만 실행하면 돼요. (다시 실행해도 문제없게 만들었어요)
+--
+-- 표 3개를 만들어요. 셋 다 앱·웹에서는 읽거나 쓸 수 없고(잠금장치만 켜고 허용 규칙은 없음),
+-- 서버(ig-dm Edge Function)만 관리자 키로 써요. 대시보드 Table Editor에서는 보이고 고칠 수 있어요.
+--
+--  ig_dm_rules    : 어떤 댓글에 어떤 DM을 보낼지 (키워드, 문구, 링크). 게시물마다 한 줄씩 넣어요.
+--  ig_dm_log      : 보낸 기록. 같은 댓글에 두 번 보내지 않게 막고, 팔로우 확인 중인 사람을 기억해요.
+--  ig_dm_settings : 인스타 접속 토큰을 보관하고, 서버가 30일마다 스스로 새 토큰으로 바꿔 둬요.
+
+-- 1) 규칙 표
+create table if not exists public.ig_dm_rules (
+  id              bigint generated always as identity primary key,
+  created_at      timestamptz not null default now(),
+  active          boolean not null default true,         -- 끄면 이 규칙으로는 보내지 않아요
+  name            text not null default '',              -- 알아보기 쉬운 이름 (예: 산타 프롬프트)
+  keywords        text[] not null,                       -- 댓글에 이 중 하나라도 들어 있으면 보내요 (띄어쓰기·대소문자 무시)
+  media_id        text,                                  -- 비워 두면 모든 게시물, 넣으면 그 게시물 댓글에만
+  require_follow  boolean not null default false,        -- 켜면 팔로우를 확인한 뒤에 링크를 보내요 (아래 설명)
+  first_message   text not null,                         -- 댓글 단 사람에게 처음 가는 DM
+  link_message    text not null default '',              -- 팔로우 확인 뒤 보내는 DM (require_follow 켰을 때만)
+  not_following_message text not null default '',        -- 팔로우가 안 되어 있을 때 보내는 DM
+  public_reply    text not null default ''               -- 댓글에 공개로 다는 짧은 답 (비우면 안 달아요)
+);
+-- require_follow 를 켜면 이렇게 돌아가요 (인스타 규칙상 댓글만으로는 팔로우 여부를 알 수 없어요):
+--   1. 댓글 → first_message 를 보내요. 여기에 "팔로우하셨으면 '받기'라고 답장해 주세요"처럼 써요.
+--   2. 그 사람이 DM에 아무 말이나 답장 → 서버가 팔로우 여부를 확인해요.
+--   3. 팔로우 중이면 link_message, 아니면 not_following_message 를 보내요.
+--      (팔로우 안 한 사람은 팔로우하고 다시 답장하면 링크를 받아요. 첫 댓글에서 7일 안까지)
+
+alter table public.ig_dm_rules enable row level security;
+
+-- 2) 보낸 기록 표
+create table if not exists public.ig_dm_log (
+  id            bigint generated always as identity primary key,
+  created_at    timestamptz not null default now(),
+  comment_id    text not null unique,     -- 같은 댓글엔 한 번만
+  media_id      text,
+  user_id       text not null,            -- 댓글 단 사람 (인스타 내부 번호)
+  username      text,
+  comment_text  text,
+  rule_id       bigint references public.ig_dm_rules(id) on delete set null,
+  status        text not null default 'sent',  -- sent(보냄) / waiting_follow(답장 기다림) / done(링크까지 보냄) / failed(실패)
+  error         text,
+  done_at       timestamptz
+);
+create index if not exists ig_dm_log_user_idx on public.ig_dm_log (user_id, status);
+
+alter table public.ig_dm_log enable row level security;
+
+-- 3) 토큰 보관 표 (한 줄만 써요)
+create table if not exists public.ig_dm_settings (
+  id            int primary key default 1 check (id = 1),
+  access_token  text not null,
+  refreshed_at  timestamptz not null default now()
+);
+alter table public.ig_dm_settings enable row level security;
+
+-- 예시 규칙: 산타 프롬프트 게시물. 지금은 LinkDM으로 보내고 있어서 꺼 둔 상태(active=false)로 넣어요.
+-- LinkDM을 끄고 이 서버로 옮길 때 Table Editor에서 active 를 true 로 바꾸면 돼요. (둘 다 켜면 DM이 두 번 가요)
+insert into public.ig_dm_rules (active, name, keywords, require_follow, first_message, link_message, not_following_message, public_reply)
+select false, '산타 프롬프트', array['산타'], true,
+  E'댓글 고마워요! 🎅\n팔로우하셨다면 이 DM에 "받기"라고 답장해 주세요. 산타 변신 프롬프트 링크를 바로 보내 드릴게요.',
+  E'우리 집 댕냥이 산타 변신 프롬프트예요 🎁\nhttps://dobil-9125.github.io/Filin-app/santa.html\n\n아이 사진과 함께 ChatGPT나 Gemini에 붙여 넣어 주세요.',
+  E'아직 팔로우가 안 되어 있어요. @filin.official 팔로우 후 다시 "받기"라고 답장해 주시면 링크를 보내 드릴게요!',
+  'DM으로 보내 드렸어요 🎅'
+where not exists (select 1 from public.ig_dm_rules where name = '산타 프롬프트');
