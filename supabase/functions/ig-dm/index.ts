@@ -4,10 +4,10 @@
 // Edge Function Secrets 에 넣을 값 (대시보드 → Edge Functions → Secrets):
 //   IG_APP_SECRET    : 메타 개발자 앱의 "Instagram 앱 시크릿" (알림이 진짜 메타에서 왔는지 확인용)
 //   IG_VERIFY_TOKEN  : 아무 문자열이나 정해서 여기와 메타 웹훅 설정 화면에 똑같이 넣어요
-//   IG_ACCESS_TOKEN  : 처음 한 번만 쓰는 인스타 접속 토큰(60일짜리). 그 뒤로는 서버가 표에 보관하고 스스로 바꿔요
 // SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase가 자동으로 넣어 줘요.
 //
 // 이 함수는 메타가 로그인 없이 부르므로 "Verify JWT"(JWT 확인)를 꺼서 올려야 해요.
+// 인스타 계정은 여러 개 연결할 수 있어요. 계정마다 ig_dm_accounts 표에 이름과 토큰을 한 줄씩 넣어요.
 // 어떤 댓글에 무엇을 보낼지는 supabase/ig-dm.sql 의 ig_dm_rules 표에서 정해요.
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 
@@ -20,32 +20,47 @@ const APP_SECRET = Deno.env.get("IG_APP_SECRET") ?? "";
 const VERIFY_TOKEN = Deno.env.get("IG_VERIFY_TOKEN") ?? "";
 
 type Rule = {
-  id: number; keywords: string[]; media_id: string | null; require_follow: boolean;
+  id: number; account: string | null; keywords: string[]; media_id: string | null; require_follow: boolean;
   first_message: string; link_message: string; not_following_message: string; public_reply: string;
 };
 
-// ---------- 토큰 ----------
-async function getToken(): Promise<string> {
-  const { data } = await db.from("ig_dm_settings").select("access_token, refreshed_at").eq("id", 1).maybeSingle();
-  if (!data) {
-    const first = Deno.env.get("IG_ACCESS_TOKEN") ?? "";
-    if (!first) throw new Error("no_token");
-    await db.from("ig_dm_settings").upsert({ id: 1, access_token: first, refreshed_at: new Date().toISOString() });
-    return first;
+// ---------- 계정과 토큰 ----------
+type Account = { id: number; access_token: string; ig_user_id: string | null; username: string | null; refreshed_at: string };
+
+// 새로 넣은 계정(번호가 아직 비어 있는 줄)은 토큰으로 인스타에 물어 번호와 사용자 이름을 채워요
+async function fillNewAccounts() {
+  const { data } = await db.from("ig_dm_accounts").select("id, access_token").is("ig_user_id", null);
+  for (const a of data ?? []) {
+    try {
+      const r = await fetch(`${GRAPH}/me?fields=user_id,username`, { headers: { Authorization: `Bearer ${a.access_token}` } });
+      const j = await r.json();
+      if (r.ok && j.user_id) {
+        await db.from("ig_dm_accounts").update({ ig_user_id: String(j.user_id), username: j.username ?? null }).eq("id", a.id);
+      } else console.error("account lookup failed", a.id, JSON.stringify(j).slice(0, 200));
+    } catch (e) { console.error("account lookup error", a.id, String(e)); }
   }
-  const ageDays = (Date.now() - new Date(data.refreshed_at).getTime()) / 86400000;
-  if (ageDays < REFRESH_AFTER_DAYS) return data.access_token;
-  // 오래됐으면 새 토큰으로 바꿔요 (실패하면 쓰던 토큰을 그대로 써요)
+}
+
+// 알림이 온 우리 계정(igId)의 토큰. 오래됐으면 새 토큰으로 바꿔요 (실패하면 쓰던 토큰을 그대로 써요)
+async function getAccount(igId: string): Promise<Account | null> {
+  const find = async () =>
+    (await db.from("ig_dm_accounts").select("id, access_token, ig_user_id, username, refreshed_at")
+      .eq("ig_user_id", igId).eq("active", true).maybeSingle()).data as Account | null;
+  let acc = await find();
+  if (!acc) { await fillNewAccounts(); acc = await find(); }
+  if (!acc) { console.error("no account for", igId); return null; }
+  const ageDays = (Date.now() - new Date(acc.refreshed_at).getTime()) / 86400000;
+  if (ageDays < REFRESH_AFTER_DAYS) return acc;
   try {
-    const r = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(data.access_token)}`);
+    const r = await fetch(`https://graph.instagram.com/refresh_access_token?grant_type=ig_refresh_token&access_token=${encodeURIComponent(acc.access_token)}`);
     const j = await r.json();
     if (r.ok && j.access_token) {
-      await db.from("ig_dm_settings").update({ access_token: j.access_token, refreshed_at: new Date().toISOString() }).eq("id", 1);
-      return j.access_token;
+      await db.from("ig_dm_accounts").update({ access_token: j.access_token, refreshed_at: new Date().toISOString() }).eq("id", acc.id);
+      return { ...acc, access_token: j.access_token };
     }
     console.error("token refresh failed", JSON.stringify(j));
   } catch (e) { console.error("token refresh error", String(e)); }
-  return data.access_token;
+  return acc;
 }
 
 async function graph(path: string, token: string, body?: unknown) {
@@ -84,9 +99,12 @@ async function onComment(igId: string, v: any) {
   if (!commentId || !userId || !text) return;
   if (userId === igId || v?.from?.self_ig_scoped_id) return; // 우리 계정이 단 댓글은 건너뛰어요
 
+  const acc = await getAccount(igId);
+  if (!acc) return;
   const { data: rules } = await db.from("ig_dm_rules").select("*").eq("active", true).order("id");
   const t = norm(text);
   const rule = (rules as Rule[] | null)?.find((r) =>
+    (!r.account?.trim() || norm(r.account).replace(/^@/, "") === norm(acc.username ?? "")) &&
     (!r.media_id || r.media_id === mediaId) && r.keywords.some((k) => k.trim() && t.includes(norm(k)))
   );
   if (!rule) return;
@@ -98,13 +116,13 @@ async function onComment(igId: string, v: any) {
 
   // 같은 댓글에는 한 번만 (메타가 같은 알림을 두 번 보내도 안전하게)
   const { error: dup } = await db.from("ig_dm_log").insert({
-    comment_id: commentId, media_id: mediaId, user_id: userId, username: v?.from?.username ?? null,
+    comment_id: commentId, media_id: mediaId, ig_account_id: igId, user_id: userId, username: v?.from?.username ?? null,
     comment_text: text.slice(0, 500), rule_id: rule.id, status: rule.require_follow ? "waiting_follow" : "sent",
   });
   if (dup) return; // 이미 처리한 댓글
 
   try {
-    const token = await getToken();
+    const token = acc.access_token;
     // 댓글 단 사람에게 비공개 답장(DM). 인스타 규칙: 댓글 하나에 한 번, 댓글 뒤 7일 안
     await graph(`${igId}/messages`, token, { recipient: { comment_id: commentId }, message: { text: rule.first_message } });
     if (rule.public_reply.trim()) {
@@ -123,7 +141,9 @@ async function onMessage(igId: string, m: any) {
   if (!sender || sender === igId || m?.message?.is_echo || !m?.message) return;
 
   const since = new Date(Date.now() - FOLLOW_WINDOW_DAYS * 86400000).toISOString();
-  const token = await getToken();
+  const acc = await getAccount(igId);
+  if (!acc) return;
+  const token = acc.access_token;
 
   // 답장한 사람의 정보 (답장을 받은 뒤라 볼 수 있어요)
   // deno-lint-ignore no-explicit-any
@@ -133,10 +153,10 @@ async function onMessage(igId: string, m: any) {
 
   // 이 사람이 팔로우 확인을 기다리는 댓글 기록 찾기 (번호로, 안 맞으면 아이디로)
   let { data: rows } = await db.from("ig_dm_log").select("id, rule_id").eq("user_id", sender)
-    .eq("status", "waiting_follow").gte("created_at", since).order("created_at", { ascending: false }).limit(1);
+    .eq("ig_account_id", igId).eq("status", "waiting_follow").gte("created_at", since).order("created_at", { ascending: false }).limit(1);
   if (!rows?.length && profile.username) {
     ({ data: rows } = await db.from("ig_dm_log").select("id, rule_id").eq("username", profile.username)
-      .eq("status", "waiting_follow").gte("created_at", since).order("created_at", { ascending: false }).limit(1));
+      .eq("ig_account_id", igId).eq("status", "waiting_follow").gte("created_at", since).order("created_at", { ascending: false }).limit(1));
   }
   const row = rows?.[0];
   if (!row?.rule_id) return; // 기다리는 게 없으면 일반 DM이니 그냥 둬요 (사람이 직접 답해요)
