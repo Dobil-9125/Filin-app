@@ -2,6 +2,8 @@
 
 인스타 게시물에 정해 둔 키워드가 들어간 댓글이 달리면, 댓글 단 사람에게 DM을 자동으로 보내는 서버예요. LinkDM 같은 서비스를 우리 서버(Supabase 서울 프로젝트)에서 직접 돌리는 거예요.
 
+- 인스타 계정을 여러 개 연결할 수 있어요(FILIN, 토우, 퓨어비타 등). 계정마다 `ig_dm_accounts` 표에 이름과 토큰을 한 줄씩 넣으면 돼요. 계정 번호와 사용자 이름은 서버가 토큰으로 알아내서 채워요.
+- 규칙의 `account` 에 사용자 이름(예: `filin.official`)을 넣으면 그 계정 댓글에만 쓰여요. 비우면 연결한 모든 계정에 쓰여요.
 - 키워드·DM 문구·링크는 Supabase 대시보드 → Table Editor → `ig_dm_rules` 에서 한 줄씩 정해요. 코드를 고칠 필요가 없어요.
 - 게시물을 정해서 쓰려면 `media_id` 에 그 게시물 번호를 넣고, 비워 두면 모든 게시물에 적용돼요.
 - `require_follow` 를 켜면 팔로우한 사람에게만 링크를 보내요. 인스타는 댓글만으로는 팔로우 여부를 알려 주지 않아서 이렇게 돌아가요.
@@ -9,7 +11,7 @@
   2. 그 사람이 답장하면 서버가 팔로우 여부를 확인해요.
   3. 팔로우 중이면 링크 DM을 보내고, 아니면 "팔로우 후 다시 답장해 주세요" DM을 보내요.
 - 같은 댓글이나 같은 사람에게 같은 규칙으로 두 번 보내지 않아요. 보낸 기록은 `ig_dm_log` 에 쌓여요. 실패한 건 `status = failed` 와 이유가 남아요.
-- 인스타 접속 토큰은 60일짜리예요. 서버가 30일마다 스스로 새 토큰으로 바꿔 `ig_dm_settings` 에 보관해요. 단, 60일 넘게 댓글·DM이 하나도 안 오면 토큰이 만료돼서 새로 받아 넣어야 해요.
+- 인스타 접속 토큰은 60일짜리예요. 서버가 30일마다 스스로 새 토큰으로 바꿔 `ig_dm_accounts` 에 보관해요. 단, 60일 넘게 댓글·DM이 하나도 안 오면 토큰이 만료돼서 새로 받아 넣어야 해요.
 
 ## 인스타 규칙 (메타 공식 문서 기준)
 
@@ -22,5 +24,6 @@
 
 1. Supabase(서울 프로젝트) → SQL Editor 에서 `supabase/ig-dm.sql` 을 한 번 실행해요.
 2. Edge Functions → 새 함수 `ig-dm` 을 만들고 `index.ts` 를 붙여 넣어요. **Verify JWT(JWT 확인)는 꺼요.** 메타가 로그인 없이 부르기 때문이에요.
-3. Edge Functions → Secrets 에 `IG_APP_SECRET`, `IG_VERIFY_TOKEN`, `IG_ACCESS_TOKEN` 을 넣어요. (자세한 순서는 프로젝트 폴더의 설정 안내서)
-4. 메타 개발자 앱의 웹훅 주소: `https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-dm`, 구독 필드 `comments`, `messages`.
+3. Edge Functions → Secrets 에 `IG_APP_SECRET`, `IG_VERIFY_TOKEN` 을 넣어요.
+4. Table Editor → `ig_dm_accounts` 에 계정마다 `name`(예: 토우)과 `access_token` 을 넣어요.
+5. 메타 개발자 앱의 웹훅 주소: `https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-dm`, 구독 필드 `comments`, `messages`.

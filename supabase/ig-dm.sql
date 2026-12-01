@@ -7,7 +7,8 @@
 --
 --  ig_dm_rules    : 어떤 댓글에 어떤 DM을 보낼지 (키워드, 문구, 링크). 게시물마다 한 줄씩 넣어요.
 --  ig_dm_log      : 보낸 기록. 같은 댓글에 두 번 보내지 않게 막고, 팔로우 확인 중인 사람을 기억해요.
---  ig_dm_settings : 인스타 접속 토큰을 보관하고, 서버가 30일마다 스스로 새 토큰으로 바꿔 둬요.
+--  ig_dm_accounts : 연결한 인스타 계정과 접속 토큰. 계정마다 한 줄. 토큰은 서버가 30일마다 스스로 새로 바꿔 둬요.
+--                   계정을 추가할 때는 name 과 access_token 만 넣으면 돼요. 나머지는 서버가 채워요.
 
 -- 1) 규칙 표
 create table if not exists public.ig_dm_rules (
@@ -15,6 +16,7 @@ create table if not exists public.ig_dm_rules (
   created_at      timestamptz not null default now(),
   active          boolean not null default true,         -- 끄면 이 규칙으로는 보내지 않아요
   name            text not null default '',              -- 알아보기 쉬운 이름 (예: 산타 프롬프트)
+  account         text,                                  -- 어느 인스타 계정에 쓸지 (사용자 이름, 예: filin.official). 비우면 연결한 모든 계정
   keywords        text[] not null,                       -- 댓글에 이 중 하나라도 들어 있으면 보내요 (띄어쓰기·대소문자 무시)
   media_id        text,                                  -- 비워 두면 모든 게시물, 넣으면 그 게시물 댓글에만
   require_follow  boolean not null default false,        -- 켜면 팔로우를 확인한 뒤에 링크를 보내요 (아래 설명)
@@ -37,6 +39,7 @@ create table if not exists public.ig_dm_log (
   created_at    timestamptz not null default now(),
   comment_id    text not null unique,     -- 같은 댓글엔 한 번만
   media_id      text,
+  ig_account_id text,                     -- 댓글이 달린 우리 계정
   user_id       text not null,            -- 댓글 단 사람 (인스타 내부 번호)
   username      text,
   comment_text  text,
@@ -49,18 +52,23 @@ create index if not exists ig_dm_log_user_idx on public.ig_dm_log (user_id, stat
 
 alter table public.ig_dm_log enable row level security;
 
--- 3) 토큰 보관 표 (한 줄만 써요)
-create table if not exists public.ig_dm_settings (
-  id            int primary key default 1 check (id = 1),
-  access_token  text not null,
+-- 3) 연결한 계정 표 (계정마다 한 줄)
+create table if not exists public.ig_dm_accounts (
+  id            bigint generated always as identity primary key,
+  created_at    timestamptz not null default now(),
+  name          text not null default '',      -- 알아보기 쉬운 이름 (예: 토우)
+  access_token  text not null,                 -- 메타 개발자 앱에서 받은 토큰을 붙여 넣어요
+  active        boolean not null default true, -- 끄면 이 계정으로는 보내지 않아요
+  ig_user_id    text unique,                   -- 서버가 채워요 (인스타 계정 번호)
+  username      text,                          -- 서버가 채워요 (인스타 사용자 이름)
   refreshed_at  timestamptz not null default now()
 );
-alter table public.ig_dm_settings enable row level security;
+alter table public.ig_dm_accounts enable row level security;
 
 -- 예시 규칙: 산타 프롬프트 게시물. 지금은 LinkDM으로 보내고 있어서 꺼 둔 상태(active=false)로 넣어요.
 -- LinkDM을 끄고 이 서버로 옮길 때 Table Editor에서 active 를 true 로 바꾸면 돼요. (둘 다 켜면 DM이 두 번 가요)
-insert into public.ig_dm_rules (active, name, keywords, require_follow, first_message, link_message, not_following_message, public_reply)
-select false, '산타 프롬프트', array['산타'], true,
+insert into public.ig_dm_rules (active, name, account, keywords, require_follow, first_message, link_message, not_following_message, public_reply)
+select false, '산타 프롬프트', 'filin.official', array['산타'], true,
   E'댓글 고마워요! 🎅\n팔로우하셨다면 이 DM에 "받기"라고 답장해 주세요. 산타 변신 프롬프트 링크를 바로 보내 드릴게요.',
   E'우리 집 댕냥이 산타 변신 프롬프트예요 🎁\nhttps://dobil-9125.github.io/Filin-app/santa.html\n\n아이 사진과 함께 ChatGPT나 Gemini에 붙여 넣어 주세요.',
   E'아직 팔로우가 안 되어 있어요. @filin.official 팔로우 후 다시 "받기"라고 답장해 주시면 링크를 보내 드릴게요!',
