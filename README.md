@@ -31,6 +31,7 @@ FILIN(필린) 고객용 앱의 첫 시제품이에요. 휴대폰 화면에 맞�
 | `img/` | 제품 사진과 올리·세리 그림 |
 | `vendor/` | 로그인·데이터베이스 연결에 쓰는 Supabase 라이브러리 (버전 고정) |
 | `supabase/setup.sql` | 데이터베이스 표와 잠금장치(RLS)를 만드는 SQL. Supabase SQL Editor에서 한 번 실행 |
+| `supabase/functions/ig-dm/` | 인스타 댓글 키워드 → 자동 DM 서버. 표는 `supabase/ig-dm.sql`, 설명은 그 폴더의 README |
 
 자주 고칠 곳은 다음과 같아요.
 
