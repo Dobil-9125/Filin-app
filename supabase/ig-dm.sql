@@ -44,7 +44,7 @@ create table if not exists public.ig_dm_log (
   username      text,
   comment_text  text,
   rule_id       bigint references public.ig_dm_rules(id) on delete set null,
-  status        text not null default 'sent',  -- sent(보냄) / waiting_follow(답장 기다림) / done(링크까지 보냄) / failed(실패)
+  status        text not null default 'sent',  -- sent(보냄) / waiting_follow(답장 기다림) / done(링크까지 보냄) / retry(잠시 뒤 다시 보냄) / failed(실패)
   error         text,
   done_at       timestamptz
 );
@@ -64,6 +64,11 @@ create table if not exists public.ig_dm_accounts (
   refreshed_at  timestamptz not null default now()
 );
 alter table public.ig_dm_accounts enable row level security;
+
+-- 5) 실패한 첫 DM 다시 보내기용 칸. 이미 만든 표에도 더해져요.
+alter table public.ig_dm_log add column if not exists attempts int not null default 0;          -- 보내 본 횟수
+alter table public.ig_dm_log add column if not exists next_retry_at timestamptz;                -- 다음에 다시 보낼 때
+create index if not exists ig_dm_log_retry_idx on public.ig_dm_log (status, next_retry_at);
 
 -- 4) 버튼(빠른 답장) 글자. 채우면 팔로우 확인 DM 아래에 이 버튼이 달려요(최대 20자). 이미 만든 표에도 더해져요.
 alter table public.ig_dm_rules add column if not exists button_label text not null default '';

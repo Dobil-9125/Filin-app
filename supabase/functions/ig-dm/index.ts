@@ -19,6 +19,9 @@ const isIgToken = (t: string) => t.startsWith("IG");
 const hostFor = (t: string) => (isIgToken(t) ? "https://graph.instagram.com" : "https://graph.facebook.com") + "/" + VERSION;
 const REFRESH_AFTER_DAYS = 30;  // 토큰은 60일짜리라 30일마다 새로 받아요
 const FOLLOW_WINDOW_DAYS = 7;   // 첫 댓글 뒤 이 기간 안에 답장해야 링크를 보내요
+const MAX_ATTEMPTS = 5;         // 실패한 첫 DM은 이만큼까지 다시 보내 봐요
+const RETRY_MINUTES = 10;       // 다시 보내기 간격 (10분, 20분, 30분… 점점 늘려요)
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
 const APP_SECRETS = [Deno.env.get("META_APP_SECRET"), Deno.env.get("IG_APP_SECRET")].filter((x): x is string => !!x);
@@ -51,6 +54,10 @@ async function sendDm(igId: string, token: string, recipient: Record<string, str
 // ---------- 계정과 토큰 ----------
 type Account = { id: number; access_token: string; ig_user_id: string | null; username: string | null; refreshed_at: string };
 
+class GraphError extends Error {
+  constructor(msg: string, public status: number, public code: number | null) { super(msg); }
+}
+
 async function graph(path: string, token: string, body?: unknown) {
   const r = await fetch(`${hostFor(token)}/${path}`, {
     method: body ? "POST" : "GET",
@@ -58,8 +65,16 @@ async function graph(path: string, token: string, body?: unknown) {
     body: body ? JSON.stringify(body) : undefined,
   });
   const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`graph ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  if (!r.ok) throw new GraphError(`graph ${r.status}: ${JSON.stringify(j).slice(0, 300)}`, r.status, j?.error?.code ?? null);
   return j;
+}
+
+// 잠깐 기다리면 풀리는 실패인지 (메타 속도 제한, 일시 오류, 네트워크 문제)
+// 메타 오류 번호: 1·2 일시 오류, 4·17·32·613 속도 제한, 80002·80006 인스타 속도 제한
+const RETRY_CODES = new Set([1, 2, 4, 17, 32, 613, 80002, 80006]);
+function isRetryable(e: unknown) {
+  if (!(e instanceof GraphError)) return true; // 네트워크가 끊긴 경우 등
+  return e.status === 429 || e.status >= 500 || (e.code !== null && RETRY_CODES.has(e.code));
 }
 
 // 계정을 찾으면 번호·이름을 적고, 댓글·DM 알림을 받겠다고 메타에 등록해요(이미 돼 있어도 괜찮아요)
@@ -169,9 +184,51 @@ async function onComment(igId: string, v: any) {
       await graph(`${commentId}/replies`, token, { message: rule.public_reply }).catch((e) => console.error("public reply", String(e)));
     }
   } catch (e) {
-    await db.from("ig_dm_log").update({ status: "failed", error: String(e).slice(0, 500) }).eq("comment_id", commentId);
-    console.error("private reply failed", String(e));
+    // 속도 제한·일시 오류면 10분 뒤 다시 보내 보고, 그 밖의 실패는 그대로 실패로 남겨요
+    const retry = isRetryable(e);
+    await db.from("ig_dm_log").update({
+      status: retry ? "retry" : "failed", error: String(e).slice(0, 500), attempts: 1,
+      next_retry_at: retry ? new Date(Date.now() + RETRY_MINUTES * 60000).toISOString() : null,
+    }).eq("comment_id", commentId);
+    console.error("private reply failed", retry ? "(will retry)" : "", String(e));
   }
+}
+
+// ---------- 실패한 첫 DM 다시 보내기 ----------
+// 웹훅이 올 때마다, 그리고 10분마다(선택: supabase/ig-dm-retry-cron.sql) 불려요.
+async function retryDue() {
+  const now = new Date();
+  const { data: rows } = await db.from("ig_dm_log").select("id, comment_id, ig_account_id, rule_id, attempts, created_at, next_retry_at")
+    .in("status", ["retry", "retrying"]).lte("next_retry_at", now.toISOString()).order("next_retry_at").limit(30);
+  let sent = 0;
+  for (const row of rows ?? []) {
+    // 다른 실행과 겹치지 않게 먼저 "보내는 중"으로 잡아 둬요 (30분 안에 안 끝나면 다시 잡을 수 있어요)
+    const { data: claimed } = await db.from("ig_dm_log")
+      .update({ status: "retrying", next_retry_at: new Date(now.getTime() + 30 * 60000).toISOString() })
+      .eq("id", row.id).eq("next_retry_at", row.next_retry_at).select("id");
+    if (!claimed?.length) continue;
+    const fail = (error: string) => db.from("ig_dm_log").update({ status: "failed", error: error.slice(0, 500), next_retry_at: null }).eq("id", row.id);
+    // 인스타 규칙: 댓글 뒤 7일이 지나면 그 댓글로는 DM을 못 보내요
+    if (now.getTime() - new Date(row.created_at).getTime() > 7 * 86400000 - 60000) { await fail("7일이 지나 다시 보내기를 멈췄어요"); continue; }
+    const acc = await getAccount(row.ig_account_id);
+    const { data: rule } = await db.from("ig_dm_rules").select("*").eq("id", row.rule_id).maybeSingle();
+    if (!acc || !rule) { await fail("계정이나 규칙을 찾지 못했어요"); continue; }
+    try {
+      await sendDm(row.ig_account_id, acc.access_token, { comment_id: row.comment_id }, rule.first_message, rule.require_follow ? rule : { ...rule, button_label: null });
+      await db.from("ig_dm_log").update({ status: rule.require_follow ? "waiting_follow" : "sent", error: null, next_retry_at: null, attempts: row.attempts + 1 }).eq("id", row.id);
+      sent++;
+    } catch (e) {
+      const attempts = row.attempts + 1;
+      if (isRetryable(e) && attempts < MAX_ATTEMPTS) {
+        await db.from("ig_dm_log").update({ status: "retry", error: String(e).slice(0, 500), attempts,
+          next_retry_at: new Date(Date.now() + RETRY_MINUTES * attempts * 60000).toISOString() }).eq("id", row.id);
+      } else {
+        await db.from("ig_dm_log").update({ status: "failed", error: String(e).slice(0, 500), attempts, next_retry_at: null }).eq("id", row.id);
+      }
+      console.error("retry failed", row.comment_id, String(e));
+    }
+  }
+  return { checked: rows?.length ?? 0, sent };
 }
 
 // ---------- DM 답장이 왔을 때 (팔로우 확인 후 링크 보내기) ----------
@@ -187,9 +244,14 @@ async function onMessage(igId: string, m: any) {
 
   // 답장한 사람의 정보 (답장을 받은 뒤라 볼 수 있어요)
   // deno-lint-ignore no-explicit-any
-  let profile: any = {};
-  try { profile = await graph(`${sender}?fields=username,is_user_follow_business`, token); }
-  catch (e) { console.error("profile", String(e)); }
+  // 메타가 잠깐 오류를 내면 한 번 더 물어봐요
+  let profile: any = null;
+  for (let i = 0; i < 2 && !profile; i++) {
+    try { profile = await graph(`${sender}?fields=username,is_user_follow_business`, token); }
+    catch (e) { console.error("profile", String(e)); if (i === 0) await sleep(1500); }
+  }
+  const checked = typeof profile?.is_user_follow_business === "boolean";
+  profile ??= {};
 
   // 이 사람이 팔로우 확인을 기다리는 댓글 기록 찾기 (번호로, 안 맞으면 아이디로)
   let { data: rows } = await db.from("ig_dm_log").select("id, rule_id").eq("user_id", sender)
@@ -204,6 +266,12 @@ async function onMessage(igId: string, m: any) {
   const { data: rule } = await db.from("ig_dm_rules").select("*").eq("id", row.rule_id).maybeSingle();
   if (!rule) return;
 
+  // 팔로우 여부를 끝내 확인하지 못하면 "팔로우 안 됨" 대신 잠시 뒤 다시 눌러 달라고 해요
+  if (!checked) {
+    console.error("follow check failed", sender, JSON.stringify(profile).slice(0, 200));
+    await sendDm(igId, token, { id: sender }, "팔로우 확인이 잠시 늦어지고 있어요 🙏\n1분 뒤에 아래 버튼을 다시 눌러 주세요!", rule);
+    return;
+  }
   const follows = profile.is_user_follow_business === true;
   const text = follows ? rule.link_message : rule.not_following_message;
   if (!text?.trim()) return;
@@ -238,6 +306,12 @@ Deno.serve(async (req) => {
   }
   if (req.method !== "POST") return new Response("method", { status: 405 });
 
+  // 10분마다 부르는 다시 보내기 (supabase/ig-dm-retry-cron.sql). 열쇠는 IG_VERIFY_TOKEN 과 같아요
+  if (url.searchParams.get("job") === "retry") {
+    if (!VERIFY_TOKEN || req.headers.get("x-retry-key") !== VERIFY_TOKEN) return new Response("forbidden", { status: 403 });
+    return Response.json(await retryDue());
+  }
+
   const raw = await req.text();
   if (!(await validSignature(raw, req.headers.get("x-hub-signature-256")))) {
     return new Response("bad signature", { status: 401 });
@@ -248,7 +322,9 @@ Deno.serve(async (req) => {
   // 메타에는 바로 "받았어요"라고 답하고, DM 보내기는 뒤에서 해요
   // deno-lint-ignore no-explicit-any
   const rt = (globalThis as any).EdgeRuntime;
-  if (rt?.waitUntil) rt.waitUntil(handle(payload));
-  else await handle(payload);
+  // 알림이 온 김에 다시 보낼 차례가 된 실패 DM도 함께 처리해요
+  const work = handle(payload).then(() => retryDue()).catch((e) => console.error("retry", String(e)));
+  if (rt?.waitUntil) rt.waitUntil(work);
+  else await work;
   return new Response("ok", { status: 200 });
 });
