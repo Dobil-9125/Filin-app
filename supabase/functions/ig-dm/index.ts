@@ -2,7 +2,8 @@
 // Supabase Edge Function (서울 프로젝트). 메타(인스타)가 댓글·DM이 올 때마다 이 주소로 알려 줘요(웹훅).
 //
 // Edge Function Secrets 에 넣을 값 (대시보드 → Edge Functions → Secrets):
-//   IG_APP_SECRET    : 메타 개발자 앱의 "Instagram 앱 시크릿" (알림이 진짜 메타에서 왔는지 확인용)
+//   META_APP_SECRET  : 메타 개발자 앱의 "앱 시크릿" (앱 설정 → 기본 설정). 알림이 진짜 메타에서 왔는지 확인용
+//   IG_APP_SECRET    : (예전 Instagram 로그인 방식일 때만) "Instagram 앱 시크릿". 둘 중 하나만 넣어도 돼요
 //   IG_VERIFY_TOKEN  : 아무 문자열이나 정해서 여기와 메타 웹훅 설정 화면에 똑같이 넣어요
 // SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY 는 Supabase가 자동으로 넣어 줘요.
 //
@@ -11,12 +12,16 @@
 // 어떤 댓글에 무엇을 보낼지는 supabase/ig-dm.sql 의 ig_dm_rules 표에서 정해요.
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 
-const GRAPH = "https://graph.instagram.com/v23.0";
+// 토큰 종류에 따라 주소가 달라요. "IG"로 시작하면 Instagram 로그인 토큰(graph.instagram.com, 60일),
+// 그 밖(EAA…: 통합 로그인 시스템 사용자 토큰)은 graph.facebook.com 이고 만료되지 않아요.
+const VERSION = "v23.0";
+const isIgToken = (t: string) => t.startsWith("IG");
+const hostFor = (t: string) => (isIgToken(t) ? "https://graph.instagram.com" : "https://graph.facebook.com") + "/" + VERSION;
 const REFRESH_AFTER_DAYS = 30;  // 토큰은 60일짜리라 30일마다 새로 받아요
 const FOLLOW_WINDOW_DAYS = 7;   // 첫 댓글 뒤 이 기간 안에 답장해야 링크를 보내요
 
 const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
-const APP_SECRET = Deno.env.get("IG_APP_SECRET") ?? "";
+const APP_SECRETS = [Deno.env.get("META_APP_SECRET"), Deno.env.get("IG_APP_SECRET")].filter((x): x is string => !!x);
 const VERIFY_TOKEN = Deno.env.get("IG_VERIFY_TOKEN") ?? "";
 
 type Rule = {
@@ -27,28 +32,52 @@ type Rule = {
 // ---------- 계정과 토큰 ----------
 type Account = { id: number; access_token: string; ig_user_id: string | null; username: string | null; refreshed_at: string };
 
-// 새로 넣은 계정(번호가 아직 비어 있는 줄)은 토큰으로 인스타에 물어 번호와 사용자 이름을 채워요
-async function fillNewAccounts() {
-  const { data } = await db.from("ig_dm_accounts").select("id, access_token").is("ig_user_id", null);
+async function graph(path: string, token: string, body?: unknown) {
+  const r = await fetch(`${hostFor(token)}/${path}`, {
+    method: body ? "POST" : "GET",
+    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`graph ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
+  return j;
+}
+
+// 계정을 찾으면 번호·이름을 적고, 댓글·DM 알림을 받겠다고 메타에 등록해요(이미 돼 있어도 괜찮아요)
+async function bindAccount(id: number, token: string, igUserId: string, username: string | null) {
+  await db.from("ig_dm_accounts").update({ ig_user_id: igUserId, username }).eq("id", id);
+  try { await graph(`${igUserId}/subscribed_apps?subscribed_fields=comments,messages`, token, {}); }
+  catch (e) { console.error("subscribed_apps", igUserId, String(e)); }
+}
+
+// 새로 넣은 계정(번호가 아직 비어 있는 줄)의 번호와 사용자 이름을 채워요.
+// igId 가 있으면(그 계정에서 알림이 왔을 때) 각 토큰으로 그 계정을 열어 보고, 열리는 토큰을 그 계정에 묶어요.
+async function fillNewAccounts(igId?: string) {
+  const { data } = await db.from("ig_dm_accounts").select("id, access_token").is("ig_user_id", null).eq("active", true);
   for (const a of data ?? []) {
     try {
-      const r = await fetch(`${GRAPH}/me?fields=user_id,username`, { headers: { Authorization: `Bearer ${a.access_token}` } });
-      const j = await r.json();
-      if (r.ok && j.user_id) {
-        await db.from("ig_dm_accounts").update({ ig_user_id: String(j.user_id), username: j.username ?? null }).eq("id", a.id);
-      } else console.error("account lookup failed", a.id, JSON.stringify(j).slice(0, 200));
-    } catch (e) { console.error("account lookup error", a.id, String(e)); }
+      if (igId) {
+        const j = await graph(`${igId}?fields=username`, a.access_token);
+        await bindAccount(a.id, a.access_token, igId, j.username ?? null);
+        return;
+      }
+      if (isIgToken(a.access_token)) {
+        const j = await graph(`me?fields=user_id,username`, a.access_token);
+        if (j.user_id) await bindAccount(a.id, a.access_token, String(j.user_id), j.username ?? null);
+      }
+    } catch (e) { console.error("account lookup", a.id, String(e).slice(0, 300)); }
   }
 }
 
-// 알림이 온 우리 계정(igId)의 토큰. 오래됐으면 새 토큰으로 바꿔요 (실패하면 쓰던 토큰을 그대로 써요)
+// 알림이 온 우리 계정(igId)의 토큰. Instagram 로그인 토큰이 오래됐으면 새 토큰으로 바꿔요
 async function getAccount(igId: string): Promise<Account | null> {
   const find = async () =>
     (await db.from("ig_dm_accounts").select("id, access_token, ig_user_id, username, refreshed_at")
       .eq("ig_user_id", igId).eq("active", true).maybeSingle()).data as Account | null;
   let acc = await find();
-  if (!acc) { await fillNewAccounts(); acc = await find(); }
+  if (!acc) { await fillNewAccounts(igId); acc = await find(); }
   if (!acc) { console.error("no account for", igId); return null; }
+  if (!isIgToken(acc.access_token)) return acc; // 시스템 사용자 토큰은 만료되지 않아요
   const ageDays = (Date.now() - new Date(acc.refreshed_at).getTime()) / 86400000;
   if (ageDays < REFRESH_AFTER_DAYS) return acc;
   try {
@@ -63,28 +92,20 @@ async function getAccount(igId: string): Promise<Account | null> {
   return acc;
 }
 
-async function graph(path: string, token: string, body?: unknown) {
-  const r = await fetch(`${GRAPH}/${path}`, {
-    method: body ? "POST" : "GET",
-    headers: { Authorization: `Bearer ${token}`, ...(body ? { "Content-Type": "application/json" } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok) throw new Error(`graph ${r.status}: ${JSON.stringify(j).slice(0, 300)}`);
-  return j;
-}
-
 // ---------- 알림이 메타에서 왔는지 확인 ----------
 async function validSignature(raw: string, header: string | null): Promise<boolean> {
-  if (!APP_SECRET || !header?.startsWith("sha256=")) return false;
-  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(APP_SECRET), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)));
-  const hex = Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+  if (!APP_SECRETS.length || !header?.startsWith("sha256=")) return false;
   const given = header.slice(7);
-  if (given.length !== hex.length) return false;
-  let diff = 0;
-  for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ given.charCodeAt(i);
-  return diff === 0;
+  for (const secret of APP_SECRETS) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(raw)));
+    const hex = Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+    if (given.length !== hex.length) continue;
+    let diff = 0;
+    for (let i = 0; i < hex.length; i++) diff |= hex.charCodeAt(i) ^ given.charCodeAt(i);
+    if (diff === 0) return true;
+  }
+  return false;
 }
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, "");

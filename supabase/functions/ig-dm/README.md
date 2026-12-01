@@ -11,7 +11,8 @@
   2. 그 사람이 답장하면 서버가 팔로우 여부를 확인해요.
   3. 팔로우 중이면 링크 DM을 보내고, 아니면 "팔로우 후 다시 답장해 주세요" DM을 보내요.
 - 같은 댓글이나 같은 사람에게 같은 규칙으로 두 번 보내지 않아요. 보낸 기록은 `ig_dm_log` 에 쌓여요. 실패한 건 `status = failed` 와 이유가 남아요.
-- 인스타 접속 토큰은 60일짜리예요. 서버가 30일마다 스스로 새 토큰으로 바꿔 `ig_dm_accounts` 에 보관해요. 단, 60일 넘게 댓글·DM이 하나도 안 오면 토큰이 만료돼서 새로 받아 넣어야 해요.
+- 토큰은 두 종류 다 받아요. 2026년 말부터 새 메타 앱은 **통합 로그인(시스템 사용자 토큰, `EAA…`로 시작, 만료 없음)**만 쓸 수 있어서 이게 기본이에요(graph.facebook.com). 예전 Instagram 로그인 토큰(`IG…`, 60일)은 서버가 30일마다 스스로 새로 바꿔요(graph.instagram.com).
+- 계정 번호는 그 계정에서 첫 알림이 올 때 서버가 토큰으로 확인해서 채우고, 그때 댓글·DM 알림 구독(`subscribed_apps`)도 메타에 등록해요.
 
 ## 인스타 규칙 (메타 공식 문서 기준)
 
@@ -24,6 +25,6 @@
 
 1. Supabase(서울 프로젝트) → SQL Editor 에서 `supabase/ig-dm.sql` 을 한 번 실행해요.
 2. Edge Functions → 새 함수 `ig-dm` 을 만들고 `index.ts` 를 붙여 넣어요. **Verify JWT(JWT 확인)는 꺼요.** 메타가 로그인 없이 부르기 때문이에요.
-3. Edge Functions → Secrets 에 `IG_APP_SECRET`, `IG_VERIFY_TOKEN` 을 넣어요.
+3. Edge Functions → Secrets 에 `META_APP_SECRET`(앱 설정 → 기본 설정의 앱 시크릿), `IG_VERIFY_TOKEN` 을 넣어요.
 4. Table Editor → `ig_dm_accounts` 에 계정마다 `name`(예: 토우)과 `access_token` 을 넣어요.
 5. 메타 개발자 앱의 웹훅 주소: `https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-dm`, 구독 필드 `comments`, `messages`.
