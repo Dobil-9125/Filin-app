@@ -188,8 +188,35 @@ async function onMessage(igId: string, m: any) {
   const follows = profile.is_user_follow_business === true;
   const text = follows ? rule.link_message : rule.not_following_message;
   if (!text?.trim()) return;
-  await graph(`${igId}/messages`, token, { recipient: { id: sender }, message: { text } });
+  // 긴 글(예: 프롬프트 전문)은 인스타 한도에 맞게 여러 DM으로 나눠 차례로 보내요
+  for (const part of splitMessage(text)) {
+    await graph(`${igId}/messages`, token, { recipient: { id: sender }, message: { text: part } });
+  }
   if (follows) await db.from("ig_dm_log").update({ status: "done", done_at: new Date().toISOString() }).eq("id", row.id);
+}
+
+// DM 한 통의 길이 한도(인스타는 약 1000바이트)에 맞게 글을 나눠요.
+// 규칙 문구 안에 "===" 만 있는 줄을 넣으면 거기서 먼저 끊고, 그래도 길면 문단·줄·문장 단위로 끊어요.
+const MAX_BYTES = 900;
+const bytes = (s: string) => new TextEncoder().encode(s).length;
+export function splitMessage(text: string): string[] {
+  const out: string[] = [];
+  for (const block of text.split(/\n[ \t]*===[ \t]*\n/)) {
+    let rest = block.trim();
+    while (rest && bytes(rest) > MAX_BYTES) {
+      let cut = 0;
+      for (const sep of ["\n\n", "\n", ". ", " "]) {
+        let i = rest.lastIndexOf(sep);
+        while (i > 0 && bytes(rest.slice(0, i + sep.length)) > MAX_BYTES) i = rest.lastIndexOf(sep, i - 1);
+        if (i > 0) { cut = i + sep.length; break; }
+      }
+      if (!cut) { cut = 1; while (bytes(rest.slice(0, cut + 1)) <= MAX_BYTES) cut++; }
+      out.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trim();
+    }
+    if (rest) out.push(rest);
+  }
+  return out;
 }
 
 // deno-lint-ignore no-explicit-any
