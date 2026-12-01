@@ -281,6 +281,49 @@ async function onMessage(igId: string, m: any) {
   if (follows) await db.from("ig_dm_log").update({ status: "done", done_at: new Date().toISOString() }).eq("id", row.id);
 }
 
+// ---------- 놓친 댓글 챙기기 ----------
+// 메타 알림이 안 온 댓글(메타 장애, 계정 일시 정지 등)도 챙기려고, 최근 게시물 댓글을 직접 읽어 와요.
+// 키워드가 맞는데 기록이 없는 댓글(7일 안)만 평소처럼 처리해요. 이미 보낸 댓글·사람은 기록으로 걸러져요.
+const SWEEP_MEDIA = 10;  // 계정마다 최근 게시물 몇 개를 볼지
+async function sweep() {
+  const { data: accs } = await db.from("ig_dm_accounts").select("ig_user_id").eq("active", true).not("ig_user_id", "is", null);
+  const { data: rules } = await db.from("ig_dm_rules").select("*").eq("active", true);
+  if (!rules?.length) return { comments: 0, tried: 0 };
+  const since = Date.now() - 7 * 86400000 + 3600000; // 7일 한도에 1시간 여유
+  let comments = 0, tried = 0;
+  for (const { ig_user_id: igId } of accs ?? []) {
+    try {
+      const acc = await getAccount(igId);
+      if (!acc) continue;
+      const mine = (rules as Rule[]).filter((r) => !r.account?.trim() || norm(r.account).replace(/^@/, "") === norm(acc.username ?? ""));
+      if (!mine.length) continue;
+      // 규칙에 게시물이 정해져 있으면 그 게시물, 아니면 최근 게시물
+      let mediaIds = [...new Set(mine.map((r) => r.media_id).filter((x): x is string => !!x))];
+      if (mine.some((r) => !r.media_id)) {
+        const j = await graph(`${igId}/media?fields=id&limit=${SWEEP_MEDIA}`, acc.access_token);
+        mediaIds = [...new Set([...mediaIds, ...(j?.data ?? []).map((m: { id: string }) => m.id)])];
+      }
+      for (const mediaId of mediaIds) {
+        const j = await graph(`${mediaId}/comments?fields=id,text,timestamp,username,from&limit=50`, acc.access_token);
+        // deno-lint-ignore no-explicit-any
+        const fresh = (j?.data ?? []).filter((c: any) => c?.id && c?.text && new Date(c.timestamp).getTime() > since);
+        comments += fresh.length;
+        if (!fresh.length) continue;
+        // deno-lint-ignore no-explicit-any
+        const { data: seen } = await db.from("ig_dm_log").select("comment_id").in("comment_id", fresh.map((c: any) => String(c.id)));
+        const done = new Set((seen ?? []).map((r: { comment_id: string }) => r.comment_id));
+        for (const c of fresh) {
+          if (done.has(String(c.id)) || !c.from?.id) continue;
+          await onComment(igId, { id: c.id, text: c.text, from: { id: c.from.id, username: c.from.username ?? c.username }, media: { id: mediaId } });
+          tried++;
+        }
+      }
+    } catch (e) { console.error("sweep", igId, String(e).slice(0, 300)); }
+  }
+  if (tried) console.log("sweep checked new comments", tried);
+  return { comments, tried };
+}
+
 // deno-lint-ignore no-explicit-any
 async function handle(payload: any) {
   for (const entry of payload?.entry ?? []) {
@@ -306,10 +349,11 @@ Deno.serve(async (req) => {
   }
   if (req.method !== "POST") return new Response("method", { status: 405 });
 
-  // 10분마다 부르는 다시 보내기 (supabase/ig-dm-retry-cron.sql). 열쇠는 IG_VERIFY_TOKEN 과 같아요
+  // 10분마다 부르는 다시 보내기 + 놓친 댓글 챙기기 (supabase/ig-dm-retry-cron.sql). 열쇠는 IG_VERIFY_TOKEN 과 같아요
   if (url.searchParams.get("job") === "retry") {
     if (!VERIFY_TOKEN || req.headers.get("x-retry-key") !== VERIFY_TOKEN) return new Response("forbidden", { status: 403 });
-    return Response.json(await retryDue());
+    const retried = await retryDue();
+    return Response.json({ ...retried, swept: await sweep() });
   }
 
   const raw = await req.text();

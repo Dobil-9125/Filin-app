@@ -1,5 +1,5 @@
--- (선택) 실패한 첫 DM을 10분마다 다시 보내기. Supabase 서울 프로젝트 → SQL Editor 에서 한 번 Run.
--- 이걸 안 해도 새 댓글·DM 알림이 올 때마다 함께 다시 보내요. 이걸 하면 조용한 시간에도 10분마다 챙겨요.
+-- 10분마다: 실패한 첫 DM 다시 보내기 + 메타 알림이 안 온 "놓친 댓글" 챙기기. Supabase 서울 프로젝트 → SQL Editor 에서 한 번 Run.
+-- 재전송은 새 알림이 올 때도 함께 돌지만, 놓친 댓글 챙기기는 이 예약으로만 돌아요.
 -- 아래 '여기에_IG_VERIFY_TOKEN' 을 Edge Function Secrets 의 IG_VERIFY_TOKEN 값으로 바꿔서 실행해요.
 create extension if not exists pg_cron;
 create extension if not exists pg_net;
