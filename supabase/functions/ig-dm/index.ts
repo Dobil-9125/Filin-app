@@ -27,7 +27,26 @@ const VERIFY_TOKEN = Deno.env.get("IG_VERIFY_TOKEN") ?? "";
 type Rule = {
   id: number; account: string | null; keywords: string[]; media_id: string | null; require_follow: boolean;
   first_message: string; link_message: string; not_following_message: string; public_reply: string;
+  button_label?: string | null;
 };
+
+// 버튼(빠른 답장)이 있으면 DM 아래에 달아요. 받는 사람이 누르면 그 글자로 답장한 것과 같아요.
+function withButton(text: string, rule: Rule) {
+  const label = rule.button_label?.trim();
+  if (!label) return { text };
+  return { text, quick_replies: [{ content_type: "text", title: label.slice(0, 20), payload: `IGDM_RULE_${rule.id}` }] };
+}
+
+// 버튼을 단 DM이 거절되면 버튼 없이 한 번 더 보내요 (글만이라도 가게)
+async function sendDm(igId: string, token: string, recipient: Record<string, string>, text: string, rule: Rule) {
+  const message = withButton(text, rule);
+  try { return await graph(`${igId}/messages`, token, { recipient, message }); }
+  catch (e) {
+    if (!("quick_replies" in message)) throw e;
+    console.error("button rejected, sending text only", String(e).slice(0, 300));
+    return await graph(`${igId}/messages`, token, { recipient, message: { text } });
+  }
+}
 
 // ---------- 계정과 토큰 ----------
 type Account = { id: number; access_token: string; ig_user_id: string | null; username: string | null; refreshed_at: string };
@@ -145,7 +164,7 @@ async function onComment(igId: string, v: any) {
   try {
     const token = acc.access_token;
     // 댓글 단 사람에게 비공개 답장(DM). 인스타 규칙: 댓글 하나에 한 번, 댓글 뒤 7일 안
-    await graph(`${igId}/messages`, token, { recipient: { comment_id: commentId }, message: { text: rule.first_message } });
+    await sendDm(igId, token, { comment_id: commentId }, rule.first_message, rule.require_follow ? rule : { ...rule, button_label: null });
     if (rule.public_reply.trim()) {
       await graph(`${commentId}/replies`, token, { message: rule.public_reply }).catch((e) => console.error("public reply", String(e)));
     }
@@ -188,7 +207,9 @@ async function onMessage(igId: string, m: any) {
   const follows = profile.is_user_follow_business === true;
   const text = follows ? rule.link_message : rule.not_following_message;
   if (!text?.trim()) return;
-  await graph(`${igId}/messages`, token, { recipient: { id: sender }, message: { text } });
+  // 팔로우 안 했으면 다시 누를 수 있게 버튼을 또 달아 줘요
+  if (follows) await graph(`${igId}/messages`, token, { recipient: { id: sender }, message: { text } });
+  else await sendDm(igId, token, { id: sender }, text, rule);
   if (follows) await db.from("ig_dm_log").update({ status: "done", done_at: new Date().toISOString() }).eq("id", row.id);
 }
 

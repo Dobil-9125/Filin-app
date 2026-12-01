@@ -65,6 +65,9 @@ create table if not exists public.ig_dm_accounts (
 );
 alter table public.ig_dm_accounts enable row level security;
 
+-- 4) 버튼(빠른 답장) 글자. 채우면 팔로우 확인 DM 아래에 이 버튼이 달려요(최대 20자). 이미 만든 표에도 더해져요.
+alter table public.ig_dm_rules add column if not exists button_label text not null default '';
+
 -- 예시 규칙: 산타 프롬프트 게시물. 지금은 LinkDM으로 보내고 있어서 꺼 둔 상태(active=false)로 넣어요.
 -- LinkDM을 끄고 이 서버로 옮길 때 Table Editor에서 active 를 true 로 바꾸면 돼요. (둘 다 켜면 DM이 두 번 가요)
 insert into public.ig_dm_rules (active, name, account, keywords, require_follow, first_message, link_message, not_following_message, public_reply)
