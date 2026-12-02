@@ -198,12 +198,15 @@ type Acc = { id: number; access_token: string; ig_user_id: string; username: str
 async function collectAccount(acc: Acc, now: number) {
   const out: J = { account: acc.username, errors: [] as string[] };
   // 팔로워 수 (오늘 한국 날짜로 한 줄)
-  const me = await graph(`${acc.ig_user_id}?fields=followers_count,media_count,username`, acc.access_token);
-  await db.from("ig_insights_followers").upsert({
-    account: acc.username, day: kstDate(now), followers_count: me.followers_count ?? null,
-    media_count: me.media_count ?? null, updated_at: new Date().toISOString(),
-  });
-  out.followers = me.followers_count;
+  // 하나가 막혀도(권한 등) 나머지는 계속 모아요. 무엇이 막혔는지는 errors 에 남아요
+  try {
+    const me = await graph(`${acc.ig_user_id}?fields=followers_count,media_count,username`, acc.access_token);
+    await db.from("ig_insights_followers").upsert({
+      account: acc.username, day: kstDate(now), followers_count: me.followers_count ?? null,
+      media_count: me.media_count ?? null, updated_at: new Date().toISOString(),
+    });
+    out.followers = me.followers_count;
+  } catch (e) { out.errors.push("followers: " + String(e).slice(0, 200)); }
 
   // 주간 합계: 이번 주(지금까지)와 지난주. 처음이면 지난 몇 주도 거슬러 채워요
   const { count } = await db.from("ig_insights_week").select("week_start", { count: "exact", head: true }).eq("account", acc.username);
@@ -215,9 +218,11 @@ async function collectAccount(acc: Acc, now: number) {
     try { out.errors.push(...await collectWeek(acc, start, end)); }
     catch (e) { out.errors.push(`week ${kstDate(start)}: ${String(e).slice(0, 200)}`); if (e instanceof GraphError && e.code === 10) break; }
   }
-  const media = await collectMedia(acc, now);
-  out.media = media.n;
-  out.errors.push(...media.errors);
+  try {
+    const media = await collectMedia(acc, now);
+    out.media = media.n;
+    out.errors.push(...media.errors);
+  } catch (e) { out.errors.push("media: " + String(e).slice(0, 200)); }
   out.errors = out.errors.slice(0, 30);
   return out;
 }
