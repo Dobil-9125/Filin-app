@@ -1,0 +1,259 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14204a">
+<link rel="icon" href="icons/icon-192.png?v=5">
+<title>인스타 주간 성과</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* FILIN 인스타 주간 성과표. 숫자는 Supabase ig-insights 함수가 하루 두 번 모아 둔 것을 보여 줘요(supabase/functions/ig-insights). */
+:root{--navy:#14204a;--ink:#1b2847;--muted:#636d86;--bg:#fffaf2;--card:#fff;--line:#efe4d2;--soft:#fbf3e6;--orange:#e8861d;--good:#2f7a4f;--bad:#c2412f;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--navy:#e9edf8;--ink:#e6e8ef;--muted:#9aa3b8;--bg:#121520;--card:#1a1e2b;--line:#2b3142;--soft:#20263a;--orange:#f2a24a;--good:#6cc08f;--bad:#ee7b69;color-scheme:dark}}
+:root[data-theme="dark"]{--navy:#e9edf8;--ink:#e6e8ef;--muted:#9aa3b8;--bg:#121520;--card:#1a1e2b;--line:#2b3142;--soft:#20263a;--orange:#f2a24a;--good:#6cc08f;--bad:#ee7b69;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans KR",system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.55;word-break:keep-all}
+.page{max-width:1180px;margin:0 auto;padding:16px 16px 56px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:space-between;margin-bottom:14px}
+h1{margin:0;font-size:22px;color:var(--navy)}
+h2{margin:28px 0 8px;font-size:17px;color:var(--navy)}
+.muted{color:var(--muted);font-size:13px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+button,select,input{font:inherit;color:inherit}
+.tab{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--navy);color:var(--bg);border-color:var(--navy)}
+.tab[aria-pressed="true"] .muted{color:inherit;opacity:.75}
+.btn{border:0;background:var(--orange);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font-size:22px;color:var(--navy);font-variant-numeric:tabular-nums}
+.tile span{font-size:13px;color:var(--muted)}
+.tile em{font-style:normal;font-size:12px;margin-left:4px}
+.up{color:var(--good)}.down{color:var(--bad)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:var(--soft);font-weight:700;font-size:13px;color:var(--muted);position:sticky;top:0}
+td.l,th.l{text-align:left}
+td.cap{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+td a{color:var(--ink)}
+tr.sel td{background:var(--soft)}
+tr.click{cursor:pointer}
+.ratio{display:inline-flex;align-items:center;gap:6px}
+.bar{display:inline-block;width:70px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;vertical-align:middle}
+.bar i{display:block;height:100%;background:var(--orange)}
+.login{max-width:360px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px}
+.login input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin:10px 0}
+.err{color:var(--bad);font-size:14px;min-height:1.4em}
+.note{margin-top:22px;font-size:13px;color:var(--muted)}
+.note li{margin:3px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<div class="page">
+  <section id="login" class="login" hidden>
+    <h1>인스타 주간 성과</h1>
+    <p class="muted">비밀번호를 넣으면 이 기기에서는 다음부터 바로 열려요.</p>
+    <form id="loginForm">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+      <div class="err" id="loginErr"></div>
+      <button class="btn" type="submit" style="width:100%">열기</button>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <header>
+      <div>
+        <h1>인스타 주간 성과</h1>
+        <div class="muted" id="updated"></div>
+      </div>
+      <div class="row">
+        <button class="btn" id="xlsx">엑셀로 받기</button>
+        <button class="btn ghost" id="logout">잠그기</button>
+      </div>
+    </header>
+    <div class="tabs" id="accTabs"></div>
+
+    <h2 id="tilesTitle">지난주</h2>
+    <div class="tiles" id="tiles"></div>
+
+    <h2>주별 추이</h2>
+    <p class="muted">줄을 누르면 아래에 그 주에 올린 게시물이 나와요. 월~일, 한국 시간 기준이에요.</p>
+    <div class="wrap"><table id="weekTable"></table></div>
+
+    <h2 id="mediaTitle">게시물별</h2>
+    <div class="row" style="margin-bottom:8px">
+      <select id="kindSel"><option value="">전체</option><option>피드</option><option>릴스</option><option>스토리</option></select>
+      <span class="muted">숫자는 올린 뒤 지금까지 쌓인 값이에요(올린 지 60일까지 새로 받아요).</span>
+    </div>
+    <div class="wrap"><table id="mediaTable"></table></div>
+
+    <ul class="note">
+      <li><b>조회</b>는 보여진 횟수(같은 사람이 여러 번 보면 여러 번), <b>조회한 사람</b>은 본 계정 수(도달, 메타 추정값)예요.</li>
+      <li><b>팔로워·비팔로워 비율</b>은 인스타가 계정 전체 주간 숫자로만 줘요. 게시물별 비율은 인스타 앱 인사이트에서만 볼 수 있어요.</li>
+      <li><b>팔로워 수 변화</b>는 서버가 매일 기록한 팔로워 수로 계산해요. 기록을 시작한 날부터 나와요.</li>
+      <li>빈칸(–)은 인스타가 그 숫자를 주지 않은 경우예요(예: 팔로워 100명 미만 계정의 팔로우 수, 24시간 지난 스토리).</li>
+    </ul>
+  </main>
+</div>
+
+<script src="vendor/xlsx-0.18.5.full.min.js" defer></script>
+<script>
+const API = "https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-insights?job=report";
+const KEY_NAME = "filin_insights_key";
+const $ = (id) => document.getElementById(id);
+const store = {
+  get() { try { return localStorage.getItem(KEY_NAME) || ""; } catch { return ""; } },
+  set(v) { try { localStorage.setItem(KEY_NAME, v); } catch {} },
+  clear() { try { localStorage.removeItem(KEY_NAME); } catch {} },
+};
+let DATA = null, ACC = "", WEEK = "";
+
+const nf = new Intl.NumberFormat("ko-KR");
+const fmt = (v) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : nf.format(Math.round(v));
+const pct = (a, b) => (a == null || !b) ? null : a / b * 100;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const addDays = (d, n) => { const t = new Date(d + "T00:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+const kstToday = () => new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10);
+const kstDay = (iso) => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+const label = (ws) => { const e = addDays(ws, 6); return `${+ws.slice(5, 7)}/${+ws.slice(8)}~${+e.slice(5, 7)}/${+e.slice(8)}`; };
+
+async function load(key) {
+  const r = await fetch(API, { headers: { "x-view-key": key } });
+  const j = await r.json().catch(() => ({ ok: false, error: "서버 답을 읽지 못했어요" }));
+  if (!r.ok || !j.ok) throw new Error(j.error || `오류 ${r.status}`);
+  return j;
+}
+
+function showLogin(msg) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = msg || ""; }
+
+async function start(key) {
+  try {
+    DATA = await load(key);
+    store.set(key);
+    $("login").hidden = true; $("app").hidden = false;
+    const accs = DATA.accounts || [];
+    if (!accs.find((a) => a.username === ACC)) ACC = accs[0]?.username || "";
+    $("updated").textContent = "불러온 시각 " + new Date(DATA.generated_at).toLocaleString("ko-KR");
+    renderTabs(); render();
+  } catch (e) { store.clear(); showLogin(e.message); }
+}
+
+function renderTabs() {
+  $("accTabs").innerHTML = (DATA.accounts || []).map((a) =>
+    `<button class="tab" aria-pressed="${a.username === ACC}" data-acc="${esc(a.username)}">${esc(a.name || a.username)} <span class="muted">@${esc(a.username)}</span></button>`).join("");
+  $("accTabs").querySelectorAll(".tab").forEach((b) => b.onclick = () => { ACC = b.dataset.acc; WEEK = ""; renderTabs(); render(); });
+}
+
+// 그 날짜까지(포함) 가장 늦게 기록된 팔로워 수
+function followersAt(day) {
+  let v = null;
+  for (const f of DATA.followers || []) if (f.account === ACC && f.day <= day && f.followers_count != null) v = f.followers_count;
+  return v;
+}
+
+function weekRows() {
+  const thisMon = (() => { const t = kstToday(); const d = new Date(t + "T00:00:00Z"); return addDays(t, -((d.getUTCDay() + 6) % 7)); })();
+  return (DATA.weeks || []).filter((w) => w.account === ACC).sort((a, b) => b.week_start.localeCompare(a.week_start)).map((w) => {
+    const end = addDays(w.week_start, 6);
+    const fEnd = followersAt(end < kstToday() ? end : kstToday());
+    const fPrev = followersAt(addDays(w.week_start, -1));
+    const posts = (DATA.media || []).filter((m) => m.account === ACC && m.posted_at && kstDay(m.posted_at) >= w.week_start && kstDay(m.posted_at) <= end);
+    return { ...w, partial: w.week_start === thisMon, followers: fEnd, followers_change: (fEnd != null && fPrev != null) ? fEnd - fPrev : null,
+      follower_pct: pct(w.reach_follower, (w.reach_follower ?? 0) + (w.reach_nonfollower ?? 0)), posts: posts.length };
+  });
+}
+
+function render() {
+  const rows = weekRows();
+  // 요약 칸: 지난주(다 끝난 주) 기준, 그 전 주와 비교
+  const done = rows.filter((r) => !r.partial);
+  const cur = done[0], prev = done[1];
+  $("tilesTitle").textContent = cur ? `지난주 (${label(cur.week_start)})` : "지난주";
+  const tile = (name, key, isPct) => {
+    const v = cur?.[key];
+    let diff = "";
+    if (prev && v != null && prev[key] != null && !isPct && prev[key] !== 0) {
+      const d = (v - prev[key]) / prev[key] * 100;
+      diff = `<em class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"}${Math.abs(d).toFixed(0)}%</em>`;
+    }
+    const shown = isPct ? (v == null ? "–" : v.toFixed(0) + "%") : (key === "followers_change" && v > 0 ? "+" : "") + fmt(v);
+    return `<div class="tile"><span>${name}</span><b>${shown}${diff}</b></div>`;
+  };
+  $("tiles").innerHTML = cur ? [
+    tile("조회", "views"), tile("조회한 사람", "reach"), tile("팔로워 비율(도달)", "follower_pct", true),
+    tile("좋아요", "likes"), tile("댓글", "comments"), tile("저장", "saves"), tile("공유", "shares"),
+    tile("팔로워 수", "followers"), tile("팔로워 변화", "followers_change"),
+  ].join("") : `<p class="muted">아직 다 끝난 주의 숫자가 없어요. 서버가 하루 두 번 모으니 조금만 기다려 주세요.</p>`;
+
+  const head = ["주", "게시물", "조회", "조회한 사람", "팔로워 : 비팔로워", "좋아요", "댓글", "저장", "공유", "새 팔로우", "언팔로우", "팔로워 수", "변화"];
+  $("weekTable").innerHTML = `<thead><tr>${head.map((h, i) => `<th class="${i === 0 ? "l" : ""}">${h}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map((r) => `<tr class="click ${r.week_start === WEEK ? "sel" : ""}" data-w="${r.week_start}">
+      <td class="l">${label(r.week_start)}${r.partial ? ' <span class="muted">(진행 중)</span>' : ""}</td>
+      <td>${fmt(r.posts)}</td><td>${fmt(r.views)}</td><td>${fmt(r.reach)}</td>
+      <td>${r.follower_pct == null ? "–" : `<span class="ratio"><span class="bar"><i style="width:${r.follower_pct.toFixed(0)}%"></i></span>${r.follower_pct.toFixed(0)} : ${(100 - r.follower_pct).toFixed(0)}</span>`}</td>
+      <td>${fmt(r.likes)}</td><td>${fmt(r.comments)}</td><td>${fmt(r.saves)}</td><td>${fmt(r.shares)}</td>
+      <td>${fmt(r.follows)}</td><td>${fmt(r.unfollows)}</td><td>${fmt(r.followers)}</td>
+      <td class="${r.followers_change > 0 ? "up" : r.followers_change < 0 ? "down" : ""}">${r.followers_change > 0 ? "+" : ""}${fmt(r.followers_change)}</td></tr>`).join("") +
+    (rows.length ? "" : `<tr><td class="l" colspan="${head.length}">아직 모은 숫자가 없어요.</td></tr>`) + "</tbody>";
+  $("weekTable").querySelectorAll("tr.click").forEach((tr) => tr.onclick = () => { WEEK = WEEK === tr.dataset.w ? "" : tr.dataset.w; render(); });
+  renderMedia();
+}
+
+function mediaRows() {
+  const kind = $("kindSel").value;
+  return (DATA.media || []).filter((m) => m.account === ACC && (!kind || m.kind === kind) &&
+    (!WEEK || (kstDay(m.posted_at) >= WEEK && kstDay(m.posted_at) <= addDays(WEEK, 6))));
+}
+
+function renderMedia() {
+  const rows = mediaRows();
+  $("mediaTitle").textContent = WEEK ? `게시물별 (${label(WEEK)} 올린 것)` : "게시물별 (최근 올린 순)";
+  const head = ["올린 날", "종류", "내용", "조회", "조회한 사람", "좋아요", "댓글", "저장", "공유", "반응 합계", "팔로우", "릴스 평균 시청"];
+  $("mediaTable").innerHTML = `<thead><tr>${head.map((h, i) => `<th class="${i < 3 ? "l" : ""}">${h}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map((m) => `<tr><td class="l">${kstDay(m.posted_at).slice(5).replace("-", "/")}</td><td class="l">${esc(m.kind)}</td>
+      <td class="l cap">${m.permalink ? `<a href="${esc(m.permalink)}" target="_blank" rel="noopener">${esc((m.caption || "(내용 없음)").split("\n")[0].slice(0, 40))}</a>` : esc((m.caption || "").slice(0, 40))}</td>
+      <td>${fmt(m.views)}</td><td>${fmt(m.reach)}</td><td>${fmt(m.likes)}</td><td>${fmt(m.comments)}</td><td>${fmt(m.saved)}</td><td>${fmt(m.shares)}</td>
+      <td>${fmt(m.total_interactions)}</td><td>${fmt(m.follows)}</td><td>${m.avg_watch_ms == null ? "–" : (m.avg_watch_ms / 1000).toFixed(1) + "초"}</td></tr>`).join("") +
+    (rows.length ? "" : `<tr><td class="l" colspan="${head.length}">이 기간에 올린 게시물이 없어요.</td></tr>`) + "</tbody>";
+}
+
+function downloadXlsx() {
+  if (!window.XLSX) { alert("엑셀 도구를 아직 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요."); return; }
+  const acc = (DATA.accounts || []).find((a) => a.username === ACC);
+  const weeks = weekRows().map((r) => ({
+    "주": label(r.week_start) + (r.partial ? " (진행 중)" : ""), "월요일": r.week_start, "게시물": r.posts,
+    "조회": r.views, "조회한 사람": r.reach, "도달 팔로워": r.reach_follower, "도달 비팔로워": r.reach_nonfollower,
+    "팔로워 비율(%)": r.follower_pct == null ? null : +r.follower_pct.toFixed(1),
+    "조회 팔로워": r.views_follower, "조회 비팔로워": r.views_nonfollower, "반응한 사람": r.accounts_engaged, "반응 합계": r.total_interactions,
+    "좋아요": r.likes, "댓글": r.comments, "저장": r.saves, "공유": r.shares, "새 팔로우": r.follows, "언팔로우": r.unfollows,
+    "프로필 링크 누름": r.profile_links_taps, "팔로워 수": r.followers, "팔로워 변화": r.followers_change,
+  }));
+  const media = mediaRows().map((m) => ({
+    "올린 날": kstDay(m.posted_at), "종류": m.kind, "내용": (m.caption || "").split("\n")[0].slice(0, 80), "링크": m.permalink,
+    "조회": m.views, "조회한 사람": m.reach, "좋아요": m.likes, "댓글": m.comments, "저장": m.saved, "공유": m.shares,
+    "반응 합계": m.total_interactions, "팔로우": m.follows, "프로필 방문": m.profile_visits, "스토리 답장": m.replies,
+    "릴스 평균 시청(초)": m.avg_watch_ms == null ? null : +(m.avg_watch_ms / 1000).toFixed(1),
+  }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(weeks), "주간 요약");
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(media), "게시물별");
+  XLSX.writeFile(wb, `인스타성과_${acc?.name || ACC}_${kstToday()}.xlsx`);
+}
+
+$("loginForm").onsubmit = (e) => { e.preventDefault(); start($("pw").value.trim()); };
+$("logout").onclick = () => { store.clear(); DATA = null; $("pw").value = ""; showLogin(""); };
+$("kindSel").onchange = renderMedia;
+$("xlsx").onclick = downloadXlsx;
+const saved = store.get();
+if (saved) start(saved); else showLogin("");
+</script>
+</body>
+</html>
