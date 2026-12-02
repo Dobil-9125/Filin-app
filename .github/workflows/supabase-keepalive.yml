@@ -5,12 +5,15 @@
 # - 앱 서버(eiojasxqcgfhypzvgdzp): 로그인·리뷰·수의사 AI. 공개용 키가 이미 앱 코드(index.html)에 있어서 그대로 써요.
 # - 톡톡 봇 서버 "FILIN APP"(jafmexguhgvlokbnidof): 공개용 키를 저장소 Secrets 의
 #   SUPABASE_TALK_KEY 에 넣어야 해요. 없으면 이 프로젝트는 건너뛰고 경고만 남겨요.
+#   이 프로젝트에는 아직 표가 없어서, 표 대신 데이터베이스 안의 GraphQL 함수를 한 번 불러요.
+#   (/graphql/v1 은 데이터베이스에서 graphql_public.graphql() 을 실행해요. pg_graphql 이 꺼져 있어도
+#   그 함수가 "not enabled" 답을 돌려주므로 데이터베이스 쿼리는 실제로 일어나요.)
 #
 # 참고: GitHub 는 저장소에 60일 동안 아무 변경이 없으면 예약 작업을 멈춰요. 그때는 Actions 화면에서 다시 켜 주세요.
 name: Supabase 잠들지 않게 하기
 on:
   schedule:
-    - cron: "17 18 * * *" # 매일 한국 시간 새벽 3시 17분
+    - cron: "17 6,18 * * *" # 하루 두 번, 한국 시간 새벽 3시 17분과 오후 3시 17분
   workflow_dispatch: # Actions 화면에서 "Run workflow" 로 바로 돌려 볼 수 있어요
 permissions:
   contents: read
@@ -30,13 +33,15 @@ jobs:
             -H "apikey: $APP_KEY" "$APP_URL/rest/v1/product_reviews?select=id&limit=1")
           echo "응답 코드: $code"; head -c 300 out.txt; echo
           test "$code" = 200
-      - name: 톡톡 봇 서버 "FILIN APP" (대화 기록 표 1행 읽기)
+      - name: 톡톡 봇 서버 "FILIN APP" (데이터베이스 함수 1번 부르기)
         run: |
           if [ -z "$TALK_KEY" ]; then
             echo "::warning::SUPABASE_TALK_KEY 가 없어서 FILIN APP 프로젝트는 건너뛰었어요."
             exit 0
           fi
           code=$(curl -sS -m 30 --retry 3 --retry-delay 10 -o out.txt -w '%{http_code}' \
-            -H "apikey: $TALK_KEY" "$TALK_URL/rest/v1/talk_turns?select=id&limit=1")
+            -H "apikey: $TALK_KEY" -H "Content-Type: application/json" \
+            -d '{"query":"{ __typename }"}' "$TALK_URL/graphql/v1")
           echo "응답 코드: $code"; head -c 300 out.txt; echo
           test "$code" = 200
+          grep -qE '"data"|pg_graphql extension is not enabled' out.txt
