@@ -91,6 +91,7 @@ select{padding:6px 10px;border:1px solid var(--line);border-radius:10px;backgrou
     <h2 id="mediaTitle">게시물별</h2>
     <div class="row" style="margin-bottom:8px">
       <select id="kindSel"><option value="">전체</option><option>피드</option><option>릴스</option><option>스토리</option></select>
+      <select id="sortSel" aria-label="정렬"><option value="new">최신순</option><option value="old">오래된 순</option><option value="views">조회 많은 순</option><option value="reach">조회한 사람 많은 순</option><option value="likes">좋아요 많은 순</option><option value="comments">댓글 많은 순</option><option value="saved">저장 많은 순</option><option value="shares">공유 많은 순</option><option value="total_interactions">반응 합계 많은 순</option></select>
       <span class="muted">숫자는 올린 뒤 쌓인 값이에요. 올린 지 60일까지는 매일 새로 받고, 그 뒤로는 마지막에 받은 숫자에서 멈춰요(날짜 아래 "고정" 표시).</span>
     </div>
     <div class="wrap"><table id="mediaTable"></table></div>
@@ -209,14 +210,19 @@ function render() {
 }
 
 function mediaRows() {
-  const kind = $("kindSel").value;
-  return (DATA.media || []).filter((m) => m.account === ACC && (!kind || m.kind === kind) &&
+  const kind = $("kindSel").value, sort = $("sortSel").value;
+  const rows = (DATA.media || []).filter((m) => m.account === ACC && (!kind || m.kind === kind) &&
     (!WEEK || (kstDay(m.posted_at) >= WEEK && kstDay(m.posted_at) <= addDays(WEEK, 6))));
+  const t = (m) => m.posted_at || "";
+  if (sort === "new") return rows.sort((a, b) => t(b).localeCompare(t(a)));
+  if (sort === "old") return rows.sort((a, b) => t(a).localeCompare(t(b)));
+  // 숫자 많은 순. 빈칸(–)은 맨 아래, 같으면 최신 글 먼저
+  return rows.sort((a, b) => ((b[sort] ?? -Infinity) - (a[sort] ?? -Infinity)) || t(b).localeCompare(t(a)));
 }
 
 function renderMedia() {
   const rows = mediaRows();
-  $("mediaTitle").textContent = WEEK ? `게시물별 (${label(WEEK)} 올린 것, ${rows.length}개)` : `게시물별 (전체 ${rows.length}개, 최근 올린 순)`;
+  $("mediaTitle").textContent = WEEK ? `게시물별 (${label(WEEK)} 올린 것, ${rows.length}개)` : `게시물별 (전체 ${rows.length}개, ${$("sortSel").selectedOptions[0].textContent})`;
   const today = kstToday(), thisYear = today.slice(0, 4);
   const dayCell = (m) => {
     const d = kstDay(m.posted_at);
@@ -260,6 +266,7 @@ function downloadXlsx() {
 $("loginForm").onsubmit = (e) => { e.preventDefault(); start($("pw").value.trim()); };
 $("logout").onclick = () => { store.clear(); DATA = null; $("pw").value = ""; showLogin(""); };
 $("kindSel").onchange = renderMedia;
+$("sortSel").onchange = renderMedia;
 $("xlsx").onclick = downloadXlsx;
 const saved = store.get();
 if (saved) start(saved); else showLogin("");
