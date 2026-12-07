@@ -180,7 +180,7 @@ function render() {
   const tile = (name, key, isPct) => {
     const v = cur?.[key];
     let diff = "";
-    if (prev && v != null && prev[key] != null && !isPct && prev[key] !== 0) {
+    if (prev && v != null && prev[key] != null && !isPct && prev[key] > 0) { // 전 주가 0 이하(저장 취소로 음수 등)면 % 비교가 엉뚱해서 안 보여요
       const d = (v - prev[key]) / prev[key] * 100;
       diff = `<em class="${d >= 0 ? "up" : "down"}">${d >= 0 ? "▲" : "▼"}${Math.abs(d).toFixed(0)}%</em>`;
     }
@@ -191,6 +191,7 @@ function render() {
     tile("조회", "views"), tile("조회한 사람", "reach"), tile("팔로워 비율(도달)", "follower_pct", true),
     tile("좋아요", "likes"), tile("댓글", "comments"), tile("저장", "saves"), tile("공유", "shares"),
     tile("팔로워 수", "followers"), tile("팔로워 변화", "followers_change"),
+    `<div class="tile"><span>지금 팔로워</span><b>${fmt(followersAt(kstToday()))}</b></div>`,
   ].join("") : `<p class="muted">아직 다 끝난 주의 숫자가 없어요. 서버가 하루 두 번 모으니 조금만 기다려 주세요.</p>`;
 
   const head = ["주", "게시물", "조회", "조회한 사람", "팔로워 : 비팔로워", "좋아요", "댓글", "저장", "공유", "새 팔로우", "언팔로우", "팔로워 수", "변화"];
