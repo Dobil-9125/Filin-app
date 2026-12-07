@@ -143,6 +143,13 @@ export function kindOf(m: J): string {
   return "피드";
 }
 
+// 글자 자르기·이모지 때문에 생기는 깨진 글자(짝 없는 이모지 반쪽, NUL)를 지워요.
+// 이게 남아 있으면 DB가 "Empty or invalid json" 으로 저장을 거부해요
+export function cleanText(s: unknown, max = 300): string {
+  const chars = Array.from(String(s ?? "")).slice(0, max).join("");
+  return chars.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|\u0000/g, "");
+}
+
 async function saveMedia(acc: Acc, m: J) {
   const kind = kindOf(m);
   const metrics = kind === "릴스" ? REELS_METRICS : kind === "스토리" ? STORY_METRICS : FEED_METRICS;
@@ -151,7 +158,7 @@ async function saveMedia(acc: Acc, m: J) {
   const v = (k: string) => t[k]?.value ?? null;
   const row = {
     media_id: String(m.id), account: acc.username, posted_at: m.timestamp ?? null, kind,
-    media_type: m.media_type ?? null, caption: (m.caption ?? "").slice(0, 300), permalink: m.permalink ?? null,
+    media_type: m.media_type ?? null, caption: cleanText(m.caption), permalink: m.permalink ?? null,
     thumbnail: m.thumbnail_url ?? m.media_url ?? null,
     views: v("views"), reach: v("reach"),
     likes: v("likes") ?? m.like_count ?? null, comments: v("comments") ?? m.comments_count ?? null,
@@ -180,14 +187,19 @@ async function collectMedia(acc: Acc, now: number) {
     let older = false;
     for (const m of j.data ?? []) {
       if (m.timestamp && new Date(m.timestamp).getTime() < cutoff) { older = true; break; }
-      errors.push(...await saveMedia(acc, m)); n++;
+      // 게시물 하나가 실패해도 나머지는 계속 저장해요
+      try { errors.push(...await saveMedia(acc, m)); n++; }
+      catch (e) { errors.push(`media ${m.id}: ` + String(e).slice(0, 160)); }
     }
     const next: string | undefined = j?.paging?.next;
     path = !older && next ? next.replace(/^https:\/\/graph\.(instagram|facebook)\.com\/v[\d.]+\//, "") : null;
   }
   try {
     const s = await graph(`${acc.ig_user_id}/stories?fields=${MEDIA_FIELDS}`, acc.access_token);
-    for (const m of s.data ?? []) { errors.push(...await saveMedia(acc, { ...m, media_product_type: "STORY" })); n++; }
+    for (const m of s.data ?? []) {
+      try { errors.push(...await saveMedia(acc, { ...m, media_product_type: "STORY" })); n++; }
+      catch (e) { errors.push(`story ${m.id}: ` + String(e).slice(0, 160)); }
+    }
   } catch (e) { errors.push("stories: " + String(e).slice(0, 160)); }
   return { n, errors };
 }
