@@ -143,6 +143,13 @@ export function kindOf(m: J): string {
   return "피드";
 }
 
+// 글자 자르기·이모지 때문에 생기는 깨진 글자(짝 없는 이모지 반쪽, NUL)를 지워요.
+// 이게 남아 있으면 DB가 "Empty or invalid json" 으로 저장을 거부해요
+export function cleanText(s: unknown, max = 300): string {
+  const chars = Array.from(String(s ?? "")).slice(0, max).join("");
+  return chars.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|\u0000/g, "");
+}
+
 async function saveMedia(acc: Acc, m: J) {
   const kind = kindOf(m);
   const metrics = kind === "릴스" ? REELS_METRICS : kind === "스토리" ? STORY_METRICS : FEED_METRICS;
@@ -151,7 +158,7 @@ async function saveMedia(acc: Acc, m: J) {
   const v = (k: string) => t[k]?.value ?? null;
   const row = {
     media_id: String(m.id), account: acc.username, posted_at: m.timestamp ?? null, kind,
-    media_type: m.media_type ?? null, caption: (m.caption ?? "").slice(0, 300), permalink: m.permalink ?? null,
+    media_type: m.media_type ?? null, caption: cleanText(m.caption), permalink: m.permalink ?? null,
     thumbnail: m.thumbnail_url ?? m.media_url ?? null,
     views: v("views"), reach: v("reach"),
     likes: v("likes") ?? m.like_count ?? null, comments: v("comments") ?? m.comments_count ?? null,
@@ -180,14 +187,19 @@ async function collectMedia(acc: Acc, now: number) {
     let older = false;
     for (const m of j.data ?? []) {
       if (m.timestamp && new Date(m.timestamp).getTime() < cutoff) { older = true; break; }
-      errors.push(...await saveMedia(acc, m)); n++;
+      // 게시물 하나가 실패해도 나머지는 계속 저장해요
+      try { errors.push(...await saveMedia(acc, m)); n++; }
+      catch (e) { errors.push(`media ${m.id}: ` + String(e).slice(0, 160)); }
     }
     const next: string | undefined = j?.paging?.next;
     path = !older && next ? next.replace(/^https:\/\/graph\.(instagram|facebook)\.com\/v[\d.]+\//, "") : null;
   }
   try {
     const s = await graph(`${acc.ig_user_id}/stories?fields=${MEDIA_FIELDS}`, acc.access_token);
-    for (const m of s.data ?? []) { errors.push(...await saveMedia(acc, { ...m, media_product_type: "STORY" })); n++; }
+    for (const m of s.data ?? []) {
+      try { errors.push(...await saveMedia(acc, { ...m, media_product_type: "STORY" })); n++; }
+      catch (e) { errors.push(`story ${m.id}: ` + String(e).slice(0, 160)); }
+    }
   } catch (e) { errors.push("stories: " + String(e).slice(0, 160)); }
   return { n, errors };
 }
@@ -198,12 +210,15 @@ type Acc = { id: number; access_token: string; ig_user_id: string; username: str
 async function collectAccount(acc: Acc, now: number) {
   const out: J = { account: acc.username, errors: [] as string[] };
   // 팔로워 수 (오늘 한국 날짜로 한 줄)
-  const me = await graph(`${acc.ig_user_id}?fields=followers_count,media_count,username`, acc.access_token);
-  await db.from("ig_insights_followers").upsert({
-    account: acc.username, day: kstDate(now), followers_count: me.followers_count ?? null,
-    media_count: me.media_count ?? null, updated_at: new Date().toISOString(),
-  });
-  out.followers = me.followers_count;
+  // 하나가 막혀도(권한 등) 나머지는 계속 모아요. 무엇이 막혔는지는 errors 에 남아요
+  try {
+    const me = await graph(`${acc.ig_user_id}?fields=followers_count,media_count,username`, acc.access_token);
+    await db.from("ig_insights_followers").upsert({
+      account: acc.username, day: kstDate(now), followers_count: me.followers_count ?? null,
+      media_count: me.media_count ?? null, updated_at: new Date().toISOString(),
+    });
+    out.followers = me.followers_count;
+  } catch (e) { out.errors.push("followers: " + String(e).slice(0, 200)); }
 
   // 주간 합계: 이번 주(지금까지)와 지난주. 처음이면 지난 몇 주도 거슬러 채워요
   const { count } = await db.from("ig_insights_week").select("week_start", { count: "exact", head: true }).eq("account", acc.username);
@@ -215,9 +230,11 @@ async function collectAccount(acc: Acc, now: number) {
     try { out.errors.push(...await collectWeek(acc, start, end)); }
     catch (e) { out.errors.push(`week ${kstDate(start)}: ${String(e).slice(0, 200)}`); if (e instanceof GraphError && e.code === 10) break; }
   }
-  const media = await collectMedia(acc, now);
-  out.media = media.n;
-  out.errors.push(...media.errors);
+  try {
+    const media = await collectMedia(acc, now);
+    out.media = media.n;
+    out.errors.push(...media.errors);
+  } catch (e) { out.errors.push("media: " + String(e).slice(0, 200)); }
   out.errors = out.errors.slice(0, 30);
   return out;
 }
