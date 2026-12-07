@@ -20,6 +20,7 @@ const isIgToken = (t: string) => t.startsWith("IG");
 const hostFor = (t: string) => (isIgToken(t) ? "https://graph.instagram.com" : "https://graph.facebook.com") + "/" + VERSION;
 const KST = 9 * 3600 * 1000;
 const MEDIA_DAYS = 60;        // 올린 지 이 기간 안의 게시물 숫자를 계속 새로 받아요
+const OLD_PER_RUN = 25;       // 그보다 오래된 게시물은 처음 한 번만 받아요. 한 번 돌 때 계정마다 이만큼씩 (시간 초과 방지)
 const BACKFILL_WEEKS = 8;     // 처음 돌 때 지난 몇 주를 거슬러 받을지 (메타가 주는 만큼만 채워져요)
 const REPORT_DAYS = 120;      // 화면에 보여 줄 기간
 
@@ -180,19 +181,24 @@ const MEDIA_FIELDS = "id,caption,media_type,media_product_type,permalink,thumbna
 async function collectMedia(acc: Acc, now: number) {
   const errors: string[] = [];
   const cutoff = now - MEDIA_DAYS * 86400000;
+  // 이미 받아 둔 게시물. 60일 지난 것은 숫자가 거의 안 바뀌니 처음 한 번만 받아요
+  const { data: have, error: haveErr } = await db.from("ig_insights_media").select("media_id").eq("account", acc.username).limit(5000);
+  if (haveErr) throw new Error("db media list " + haveErr.message);
+  const saved = new Set((have ?? []).map((r: J) => String(r.media_id)));
   let path: string | null = `${acc.ig_user_id}/media?fields=${MEDIA_FIELDS}&limit=50`;
-  let n = 0;
-  for (let page = 0; path && page < 4; page++) {
+  let n = 0, oldLeft = OLD_PER_RUN;
+  for (let page = 0; path && page < 40 && oldLeft > 0; page++) {
     const j = await graph(path, acc.access_token);
-    let older = false;
     for (const m of j.data ?? []) {
-      if (m.timestamp && new Date(m.timestamp).getTime() < cutoff) { older = true; break; }
+      const old = m.timestamp && new Date(m.timestamp).getTime() < cutoff;
+      if (old && saved.has(String(m.id))) continue;
+      if (old && oldLeft-- <= 0) break;
       // 게시물 하나가 실패해도 나머지는 계속 저장해요
       try { errors.push(...await saveMedia(acc, m)); n++; }
       catch (e) { errors.push(`media ${m.id}: ` + String(e).slice(0, 160)); }
     }
     const next: string | undefined = j?.paging?.next;
-    path = !older && next ? next.replace(/^https:\/\/graph\.(instagram|facebook)\.com\/v[\d.]+\//, "") : null;
+    path = next ? next.replace(/^https:\/\/graph\.(instagram|facebook)\.com\/v[\d.]+\//, "") : null;
   }
   try {
     const s = await graph(`${acc.ig_user_id}/stories?fields=${MEDIA_FIELDS}`, acc.access_token);
@@ -260,7 +266,7 @@ async function report() {
     db.from("ig_dm_accounts").select("name, username").eq("active", true).not("username", "is", null),
     db.from("ig_insights_week").select("*").gte("week_start", since.slice(0, 10)).order("week_start"),
     db.from("ig_insights_media").select("media_id, account, posted_at, kind, media_type, caption, permalink, thumbnail, views, reach, likes, comments, saved, shares, total_interactions, follows, profile_visits, replies, avg_watch_ms, updated_at")
-      .gte("posted_at", since).order("posted_at", { ascending: false }),
+      .order("posted_at", { ascending: false }).limit(3000), // 게시물은 기간 없이 전부
     db.from("ig_insights_followers").select("account, day, followers_count").gte("day", since.slice(0, 10)).order("day"),
   ]);
   for (const r of [acc, weeks, media, fol]) if (r.error) throw new Error(r.error.message);

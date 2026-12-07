@@ -91,7 +91,7 @@ select{padding:6px 10px;border:1px solid var(--line);border-radius:10px;backgrou
     <h2 id="mediaTitle">게시물별</h2>
     <div class="row" style="margin-bottom:8px">
       <select id="kindSel"><option value="">전체</option><option>피드</option><option>릴스</option><option>스토리</option></select>
-      <span class="muted">숫자는 올린 뒤 지금까지 쌓인 값이에요(올린 지 60일까지 새로 받아요).</span>
+      <span class="muted">숫자는 올린 뒤 쌓인 값이에요. 올린 지 60일까지는 매일 새로 받고, 그 뒤로는 마지막에 받은 숫자에서 멈춰요(날짜 아래 "고정" 표시).</span>
     </div>
     <div class="wrap"><table id="mediaTable"></table></div>
 
@@ -99,7 +99,7 @@ select{padding:6px 10px;border:1px solid var(--line);border-radius:10px;backgrou
       <li><b>조회</b>는 보여진 횟수(같은 사람이 여러 번 보면 여러 번), <b>조회한 사람</b>은 본 계정 수(도달, 메타 추정값)예요.</li>
       <li><b>팔로워·비팔로워 비율</b>은 인스타가 계정 전체 주간 숫자로만 줘요. 게시물별 비율은 인스타 앱 인사이트에서만 볼 수 있어요.</li>
       <li><b>팔로워 수 변화</b>는 서버가 매일 기록한 팔로워 수로 계산해요. 기록을 시작한 날부터 나와요.</li>
-      <li>빈칸(–)은 인스타가 그 숫자를 주지 않은 경우예요(예: 팔로워 100명 미만 계정의 팔로우 수, 24시간 지난 스토리).</li>
+      <li>빈칸(–)은 인스타가 그 숫자를 주지 않은 경우예요(예: 팔로워 100명 미만 계정의 팔로우 수, 24시간 지난 스토리, 비즈니스 계정으로 바꾸기 전에 올린 글).</li>
     </ul>
   </main>
 </div>
@@ -216,10 +216,18 @@ function mediaRows() {
 
 function renderMedia() {
   const rows = mediaRows();
-  $("mediaTitle").textContent = WEEK ? `게시물별 (${label(WEEK)} 올린 것)` : "게시물별 (최근 올린 순)";
+  $("mediaTitle").textContent = WEEK ? `게시물별 (${label(WEEK)} 올린 것, ${rows.length}개)` : `게시물별 (전체 ${rows.length}개, 최근 올린 순)`;
+  const today = kstToday(), thisYear = today.slice(0, 4);
+  const dayCell = (m) => {
+    const d = kstDay(m.posted_at);
+    const shown = d.slice(0, 4) === thisYear ? d.slice(5).replace("-", "/") : d.slice(2).replace(/-/g, "/");
+    const frozen = d < addDays(today, -60);
+    const at = m.updated_at ? kstDay(m.updated_at).slice(5).replace("-", "/") : "";
+    return shown + (frozen ? `<br><small class="muted" title="올린 지 60일이 지나 더 새로 받지 않아요">고정${at ? " · " + at + " 기준" : ""}</small>` : "");
+  };
   const head = ["올린 날", "종류", "내용", "조회", "조회한 사람", "좋아요", "댓글", "저장", "공유", "반응 합계", "팔로우", "릴스 평균 시청"];
   $("mediaTable").innerHTML = `<thead><tr>${head.map((h, i) => `<th class="${i < 3 ? "l" : ""}">${h}</th>`).join("")}</tr></thead><tbody>` +
-    rows.map((m) => `<tr><td class="l">${kstDay(m.posted_at).slice(5).replace("-", "/")}</td><td class="l">${esc(m.kind)}</td>
+    rows.map((m) => `<tr><td class="l">${dayCell(m)}</td><td class="l">${esc(m.kind)}</td>
       <td class="l cap">${m.permalink ? `<a href="${esc(m.permalink)}" target="_blank" rel="noopener">${esc((m.caption || "(내용 없음)").split("\n")[0].slice(0, 40))}</a>` : esc((m.caption || "").slice(0, 40))}</td>
       <td>${fmt(m.views)}</td><td>${fmt(m.reach)}</td><td>${fmt(m.likes)}</td><td>${fmt(m.comments)}</td><td>${fmt(m.saved)}</td><td>${fmt(m.shares)}</td>
       <td>${fmt(m.total_interactions)}</td><td>${fmt(m.follows)}</td><td>${m.avg_watch_ms == null ? "–" : (m.avg_watch_ms / 1000).toFixed(1) + "초"}</td></tr>`).join("") +
