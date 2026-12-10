@@ -30,4 +30,4 @@
 2. Edge Functions → 새 함수 `ig-dm` 을 만들고 `index.ts` 를 붙여 넣어요. **Verify JWT(JWT 확인)는 꺼요.** 메타가 로그인 없이 부르기 때문이에요.
 3. Edge Functions → Secrets 에 `META_APP_SECRET`(앱 설정 → 기본 설정의 앱 시크릿), `IG_VERIFY_TOKEN` 을 넣어요.
 4. Table Editor → `ig_dm_accounts` 에 계정마다 `name`(예: 토우)과 `access_token` 을 넣어요.
-5. 메타 개발자 앱의 웹훅 주소: `https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-dm`, 구독 필드 `comments`, `messages`.
+5. 메타 개발자 앱의 웹훅 주소: `https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-dm`, 구독 필드 `comments`, `messages`, `mentions`(우리 계정 멘션 모으기, `ig-watch` 참고).

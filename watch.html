@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14204a">
+<link rel="icon" href="icons/icon-192.png?v=5">
+<title>인스타 지켜보기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* FILIN 인스타 지켜보기: 경쟁 계정과 고객 언급. Supabase ig-watch 함수가 모아 둔 것을 보여 줘요(supabase/functions/ig-watch). 스타일은 insights.html 과 같아요. */
+:root{--navy:#14204a;--ink:#1b2847;--muted:#636d86;--bg:#fffaf2;--card:#fff;--line:#efe4d2;--soft:#fbf3e6;--orange:#e8861d;--good:#2f7a4f;--bad:#c2412f;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--navy:#e9edf8;--ink:#e6e8ef;--muted:#9aa3b8;--bg:#121520;--card:#1a1e2b;--line:#2b3142;--soft:#20263a;--orange:#f2a24a;--good:#6cc08f;--bad:#ee7b69;color-scheme:dark}}
+:root[data-theme="dark"]{--navy:#e9edf8;--ink:#e6e8ef;--muted:#9aa3b8;--bg:#121520;--card:#1a1e2b;--line:#2b3142;--soft:#20263a;--orange:#f2a24a;--good:#6cc08f;--bad:#ee7b69;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans KR",system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.55;word-break:keep-all}
+.page{max-width:1180px;margin:0 auto;padding:16px 16px 56px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:space-between;margin-bottom:14px}
+h1{margin:0;font-size:22px;color:var(--navy)}
+h2{margin:28px 0 8px;font-size:17px;color:var(--navy)}
+.muted{color:var(--muted);font-size:13px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+button,select,input{font:inherit;color:inherit}
+.tab{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--navy);color:var(--bg);border-color:var(--navy)}
+.tab[aria-pressed="true"] .muted{color:inherit;opacity:.75}
+.btn{border:0;background:var(--orange);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font-size:22px;color:var(--navy);font-variant-numeric:tabular-nums}
+.tile span{font-size:13px;color:var(--muted)}
+.tile em{font-style:normal;font-size:12px;margin-left:4px}
+.up{color:var(--good)}.down{color:var(--bad)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:var(--soft);font-weight:700;font-size:13px;color:var(--muted);position:sticky;top:0}
+td.l,th.l{text-align:left}
+td.cap{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+td a{color:var(--ink)}
+tr.sel td{background:var(--soft)}
+tr.click{cursor:pointer}
+.ratio{display:inline-flex;align-items:center;gap:6px}
+.bar{display:inline-block;width:70px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;vertical-align:middle}
+.bar i{display:block;height:100%;background:var(--orange)}
+.login{max-width:360px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px}
+.login input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin:10px 0}
+.err{color:var(--bad);font-size:14px;min-height:1.4em}
+.note{margin-top:22px;font-size:13px;color:var(--muted)}
+.note li{margin:3px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.card .ph{aspect-ratio:1/1;background:var(--soft);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;overflow:hidden}
+.card .ph img,.card .ph video{width:100%;height:100%;object-fit:cover;display:block}
+.card .bd{padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.card .bd b{font-size:14px}
+.card .cap{color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.badge{display:inline-block;font-size:11px;border-radius:999px;padding:1px 8px;background:var(--soft);color:var(--muted);margin-right:4px}
+.badge.new{background:var(--orange);color:#fff}
+.links{display:flex;gap:10px;flex-wrap:wrap}
+.links a{color:var(--ink);font-size:13px}
+td.err{color:var(--bad);white-space:normal;max-width:280px;text-align:left;font-size:12px}
+header a.nav{color:var(--muted);font-size:13px}
+</style>
+</head>
+<body>
+<div class="page">
+  <section id="login" class="login" hidden>
+    <h1>인스타 지켜보기</h1>
+    <p class="muted">성과 화면과 같은 비밀번호예요. 넣으면 이 기기에서는 다음부터 바로 열려요.</p>
+    <form id="loginForm">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+      <div class="err" id="loginErr"></div>
+      <button class="btn" type="submit" style="width:100%">열기</button>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <header>
+      <div>
+        <h1>인스타 지켜보기</h1>
+        <div class="muted" id="updated"></div>
+      </div>
+      <div class="row">
+        <a class="nav" href="insights.html">우리 성과 보기 →</a>
+        <button class="btn ghost" id="logout">잠그기</button>
+      </div>
+    </header>
+    <div class="tabs" id="viewTabs">
+      <button class="tab" data-view="comp" aria-pressed="true">경쟁 계정</button>
+      <button class="tab" data-view="ugc" aria-pressed="false">고객 태그·멘션</button>
+    </div>
+
+    <section id="comp">
+      <h2>경쟁 계정 팔로워</h2>
+      <p class="muted">하루 두 번 모아요. 변화는 기록이 쌓인 날부터 계산돼요. 계정 목록은 Supabase Table Editor → ig_watch_targets 에서 넣고 빼요.</p>
+      <div class="wrap"><table id="compTable"></table></div>
+
+      <h2 id="topTitle">잘 된 경쟁 게시물</h2>
+      <div class="row" style="margin-bottom:8px">
+        <select id="periodSel" aria-label="기간"><option value="7">지난 7일 올린 글</option><option value="14">지난 14일</option><option value="30" selected>지난 30일</option><option value="90">지난 90일</option></select>
+        <select id="compSel" aria-label="계정"><option value="">모든 경쟁 계정</option></select>
+        <span class="muted">좋아요+댓글 합계 순이에요. 조회수·저장 수는 다른 계정 것이라 인스타가 주지 않아요.</span>
+      </div>
+      <div class="wrap"><table id="topTable"></table></div>
+    </section>
+
+    <section id="ugc" hidden>
+      <h2 id="ugcTitle">고객이 우리 계정을 언급한 글</h2>
+      <div class="row" style="margin-bottom:10px">
+        <select id="accSel" aria-label="우리 계정"></select>
+        <select id="srcSel" aria-label="종류">
+          <option value="">전체</option><option value="tag">사진 태그</option><option value="mention">글 멘션</option>
+          <option value="mention_comment">댓글 멘션</option><option value="story_mention">스토리 멘션</option>
+        </select>
+        <span class="muted">"새로" 표시는 최근 7일 안에 처음 모인 글이에요. 후기로 다시 쓸 때는 꼭 작성자 허락을 받아 주세요.</span>
+      </div>
+      <div class="grid" id="ugcGrid"></div>
+    </section>
+
+    <ul class="note">
+      <li><b>경쟁 계정</b>은 비즈니스·크리에이터 계정만 볼 수 있어요. 개인 계정이거나 이름이 틀리면 표에 이유가 나와요.</li>
+      <li><b>사진 태그</b>는 하루 두 번 직접 읽어 오고, <b>글·댓글·스토리 멘션</b>은 인스타가 알려 줄 때 바로 모아요. 비공개 계정 글은 모이지 않아요.</li>
+      <li>고객 사진·영상은 우리 저장소에 복사해 둬서 인스타 주소가 만료돼도 볼 수 있어요. 스토리 멘션은 24시간 뒤 인스타에서 사라져요.</li>
+    </ul>
+  </main>
+</div>
+
+<script>
+const API = "https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-watch?job=report";
+const KEY_NAME = "filin_insights_key"; // 성과 화면과 같은 비밀번호를 같이 써요
+const $ = (id) => document.getElementById(id);
+const store = {
+  get() { try { return localStorage.getItem(KEY_NAME) || ""; } catch { return ""; } },
+  set(v) { try { localStorage.setItem(KEY_NAME, v); } catch {} },
+  clear() { try { localStorage.removeItem(KEY_NAME); } catch {} },
+};
+let DATA = null;
+const nf = new Intl.NumberFormat("ko-KR");
+const fmt = (v) => (v === null || v === undefined || Number.isNaN(v)) ? "–" : nf.format(Math.round(v));
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const kstDay = (iso) => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 10);
+const shortDay = (iso) => iso ? kstDay(iso).slice(5).replace("-", "/") : "–";
+const SRC = { tag: "사진 태그", mention: "글 멘션", mention_comment: "댓글 멘션", story_mention: "스토리 멘션" };
+const safeUrl = (u) => /^https:\/\//.test(u || "") ? u : "";
+
+async function load(key) {
+  const r = await fetch(API, { headers: { "x-view-key": key } });
+  const j = await r.json().catch(() => ({ ok: false, error: "서버 답을 읽지 못했어요" }));
+  if (!r.ok || !j.ok) throw new Error(j.error || `오류 ${r.status}`);
+  return j;
+}
+function showLogin(msg) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = msg || ""; }
+
+async function start(key) {
+  try {
+    DATA = await load(key);
+    store.set(key);
+    $("login").hidden = true; $("app").hidden = false;
+    $("updated").textContent = "불러온 시각 " + new Date(DATA.generated_at).toLocaleString("ko-KR");
+    const comps = (DATA.targets || []).filter((t) => t.kind === "account" && t.active);
+    $("compSel").innerHTML = `<option value="">모든 경쟁 계정</option>` + comps.map((t) => `<option value="${esc(t.value)}">${esc(t.label || t.value)}</option>`).join("");
+    $("accSel").innerHTML = `<option value="">우리 계정 전체</option>` + (DATA.accounts || []).map((a) => `<option value="${esc(a.username)}">${esc(a.name || a.username)}</option>`).join("");
+    renderComp(); renderTop(); renderUgc();
+  } catch (e) { store.clear(); showLogin(e.message); }
+}
+
+// 경쟁 계정 표: 가장 최근 팔로워 수와 7일·30일 전과 비교
+function renderComp() {
+  const byUser = {};
+  for (const d of DATA.daily || []) (byUser[d.username] ??= []).push(d);
+  const at = (rows, daysAgo) => {
+    const target = kstDay(new Date(Date.now() - daysAgo * 86400e3).toISOString());
+    const older = rows.filter((r) => r.day <= target);
+    return older.length ? older[older.length - 1].followers_count : null;
+  };
+  const diff = (now, before) => (now == null || before == null) ? "–" :
+    `<span class="${now - before >= 0 ? "up" : "down"}">${now - before >= 0 ? "+" : ""}${fmt(now - before)}</span>`;
+  const head = ["브랜드", "계정", "팔로워", "7일 변화", "30일 변화", "게시물 수", "마지막 확인", "상태"];
+  const rows = (DATA.targets || []).filter((t) => t.kind === "account").map((t) => {
+    const rs = byUser[t.value] || [];
+    const last = rs[rs.length - 1];
+    const now = last?.followers_count ?? null;
+    return { t, now, last, d7: diff(now, at(rs, 7)), d30: diff(now, at(rs, 30)) };
+  }).sort((a, b) => (b.now ?? -1) - (a.now ?? -1));
+  $("compTable").innerHTML = `<thead><tr>${head.map((h, i) => `<th class="${i < 2 || i === 7 ? "l" : ""}">${h}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map(({ t, now, last, d7, d30 }) => `<tr><td class="l">${esc(t.label || "")}${t.active ? "" : ' <span class="badge">쉼</span>'}</td>
+      <td class="l"><a href="https://www.instagram.com/${encodeURIComponent(t.value)}/" target="_blank" rel="noopener">@${esc(t.value)}</a>${last?.name ? `<br><small class="muted">${esc(last.name)}</small>` : ""}</td>
+      <td>${fmt(now)}</td><td>${d7}</td><td>${d30}</td><td>${fmt(last?.media_count)}</td>
+      <td>${t.last_ok_at ? shortDay(t.last_ok_at) : "–"}</td>
+      ${t.last_error ? `<td class="err">못 받음: ${esc(t.last_error.slice(0, 160))}</td>` : `<td class="l">${t.last_ok_at ? "정상" : "아직 안 돎"}</td>`}</tr>`).join("") +
+    (rows.length ? "" : `<tr><td class="l" colspan="${head.length}">지켜볼 계정이 없어요.</td></tr>`) + "</tbody>";
+}
+
+function renderTop() {
+  const days = +$("periodSel").value, who = $("compSel").value;
+  const since = Date.now() - days * 86400e3;
+  const label = Object.fromEntries((DATA.targets || []).map((t) => [t.value, t.label || t.value]));
+  const score = (m) => (m.like_count ?? 0) + (m.comments_count ?? 0);
+  const rows = (DATA.media || []).filter((m) => m.source === "competitor" && (!who || m.source_key === who) &&
+    m.posted_at && new Date(m.posted_at).getTime() >= since).sort((a, b) => score(b) - score(a)).slice(0, 50);
+  $("topTitle").textContent = `잘 된 경쟁 게시물 (${rows.length}개)`;
+  const head = ["올린 날", "브랜드", "종류", "내용", "좋아요", "댓글", "합계"];
+  $("topTable").innerHTML = `<thead><tr>${head.map((h, i) => `<th class="${i < 4 ? "l" : ""}">${h}</th>`).join("")}</tr></thead><tbody>` +
+    rows.map((m) => `<tr><td class="l">${shortDay(m.posted_at)}</td><td class="l">${esc(label[m.source_key] || m.source_key)}</td><td class="l">${esc(m.kind)}</td>
+      <td class="l cap">${safeUrl(m.permalink) ? `<a href="${esc(m.permalink)}" target="_blank" rel="noopener">${esc((m.caption || "(내용 없음)").split("\n")[0].slice(0, 40))}</a>` : esc((m.caption || "").slice(0, 40))}</td>
+      <td>${m.like_count == null ? '<span class="muted" title="좋아요 수를 숨긴 글">숨김</span>' : fmt(m.like_count)}</td><td>${fmt(m.comments_count)}</td><td>${fmt(score(m))}</td></tr>`).join("") +
+    (rows.length ? "" : `<tr><td class="l" colspan="${head.length}">이 기간에 모인 게시물이 없어요.</td></tr>`) + "</tbody>";
+}
+
+function renderUgc() {
+  const acc = $("accSel").value, src = $("srcSel").value;
+  const weekAgo = Date.now() - 7 * 86400e3;
+  const rows = (DATA.media || []).filter((m) => m.source !== "competitor" && (!acc || m.source_key === acc) && (!src || m.source === src))
+    .sort((a, b) => (b.posted_at || b.first_seen || "").localeCompare(a.posted_at || a.first_seen || ""));
+  $("ugcTitle").textContent = `고객이 우리 계정을 언급한 글 (${rows.length}개)`;
+  const accName = Object.fromEntries((DATA.accounts || []).map((a) => [a.username, a.name || a.username]));
+  $("ugcGrid").innerHTML = rows.map((m) => {
+    const file = safeUrl(m.file_url) || safeUrl(m.media_url);
+    const video = m.media_type === "VIDEO" || /\.mp4|video/i.test(m.stored_path || "");
+    const ph = m.source === "mention_comment" ? `<div class="ph" style="aspect-ratio:auto;padding:16px">💬 댓글</div>`
+      : file ? `<div class="ph">${video ? `<video src="${esc(file)}" muted playsinline preload="metadata" controls></video>` : `<img src="${esc(file)}" alt="" loading="lazy" onerror="this.replaceWith(document.createTextNode('그림을 못 불러왔어요'))">`}</div>`
+      : `<div class="ph">그림 없음</div>`;
+    const isNew = m.first_seen && new Date(m.first_seen).getTime() >= weekAgo;
+    return `<article class="card">${ph}<div class="bd">
+      <div>${isNew ? '<span class="badge new">새로</span>' : ""}<span class="badge">${esc(SRC[m.source] || m.source)}</span><span class="badge">${esc(accName[m.source_key] || m.source_key || "")}</span></div>
+      <b>${m.username ? "@" + esc(m.username) : "(이름 모름)"}</b>
+      <span class="muted">${shortDay(m.posted_at || m.first_seen)}${m.like_count != null ? ` · 좋아요 ${fmt(m.like_count)}` : ""}${m.comments_count != null ? ` · 댓글 ${fmt(m.comments_count)}` : ""}</span>
+      ${m.caption ? `<span class="cap">${esc(m.caption)}</span>` : ""}
+      <div class="links">${safeUrl(m.permalink) ? `<a href="${esc(m.permalink)}" target="_blank" rel="noopener">인스타에서 보기</a>` : ""}${safeUrl(m.file_url) ? `<a href="${esc(m.file_url)}" target="_blank" rel="noopener" download>원본 받기</a>` : ""}</div>
+    </div></article>`;
+  }).join("") || `<p class="muted">아직 모인 글이 없어요.</p>`;
+}
+
+for (const b of document.querySelectorAll("#viewTabs .tab")) {
+  b.onclick = () => {
+    for (const x of document.querySelectorAll("#viewTabs .tab")) x.setAttribute("aria-pressed", String(x === b));
+    $("comp").hidden = b.dataset.view !== "comp"; $("ugc").hidden = b.dataset.view !== "ugc";
+  };
+}
+$("loginForm").onsubmit = (e) => { e.preventDefault(); start($("pw").value.trim()); };
+$("logout").onclick = () => { store.clear(); DATA = null; $("pw").value = ""; showLogin(""); };
+$("periodSel").onchange = renderTop;
+$("compSel").onchange = renderTop;
+$("accSel").onchange = renderUgc;
+$("srcSel").onchange = renderUgc;
+const saved = store.get();
+if (saved) start(saved); else showLogin("");
+</script>
+</body>
+</html>
