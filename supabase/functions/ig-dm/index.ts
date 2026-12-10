@@ -237,6 +237,11 @@ async function onMessage(igId: string, m: any) {
   const sender = String(m?.sender?.id ?? "");
   if (!sender || sender === igId || m?.message?.is_echo || !m?.message) return;
 
+  // 스토리 멘션은 DM 으로 와요. 모아 두고 끝내요 (자동 답장 대상 아님)
+  // deno-lint-ignore no-explicit-any
+  const story = (m.message.attachments ?? []).find((a: any) => a?.type === "story_mention");
+  if (story) { await onStoryMention(igId, m, story); return; }
+
   const since = new Date(Date.now() - FOLLOW_WINDOW_DAYS * 86400000).toISOString();
   const acc = await getAccount(igId);
   if (!acc) return;
@@ -324,12 +329,83 @@ async function sweep() {
   return { comments, tried };
 }
 
+// ---------- 우리 계정 언급 모으기 (ig-watch 화면에 나와요, 표는 supabase/ig-watch.sql) ----------
+// 고객이 글 본문·댓글에 @우리계정 을 쓰면 메타가 mentions 알림을, 스토리에서 언급하면 DM(story_mention)을 보내요.
+// 고객 사진·영상은 인스타 주소가 만료되기 전에(스토리는 24시간) 우리 저장소 ig-mentions 에 복사해요.
+const cleanText = (s: unknown, max = 500) => Array.from(String(s ?? "")).slice(0, max).join("")
+  .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|\u0000/g, "");
+
+// 저장한 경로를 돌려줘요(실패하면 null). 영상인지는 받은 파일 종류로 알아요(onType)
+async function storeCopy(url: string | undefined, path: string, onType?: (t: string) => void): Promise<string | null> {
+  if (!url) return null;
+  try {
+    const r = await fetch(url);
+    if (!r.ok) return null;
+    onType?.(r.headers.get("content-type") ?? "");
+    const { error } = await db.storage.from("ig-mentions").upload(path, await r.arrayBuffer(), {
+      contentType: r.headers.get("content-type") ?? "application/octet-stream", upsert: true,
+    });
+    return error ? null : path;
+  } catch { return null; }
+}
+
+// deno-lint-ignore no-explicit-any
+async function onMention(igId: string, v: any) {
+  const mediaId = String(v?.media_id ?? "");
+  if (!mediaId) return;
+  const acc = await getAccount(igId);
+  if (!acc) return;
+  const token = acc.access_token;
+  const now = new Date().toISOString();
+  if (v?.comment_id) {
+    const cid = String(v.comment_id);
+    const j = await graph(`${igId}?fields=mentioned_comment.comment_id(${cid}){id,text,timestamp,like_count}`, token);
+    const c = j?.mentioned_comment ?? {};
+    // 댓글이 달린 게시물 주소 (안 되면 비워 둬요)
+    const permalink = await graph(`${mediaId}?fields=permalink`, token).then((x) => x?.permalink ?? null).catch(() => null);
+    await db.from("ig_watch_media").upsert({
+      source: "mention_comment", media_id: cid, source_key: acc.username, posted_at: c.timestamp ?? null, kind: "댓글", permalink,
+      caption: cleanText(c.text), like_count: c.like_count ?? null, updated_at: now,
+    });
+    return;
+  }
+  const j = await graph(`${igId}?fields=mentioned_media.media_id(${mediaId}){id,caption,media_type,media_url,timestamp,like_count,comments_count,username}`, token);
+  const m = j?.mentioned_media ?? {};
+  // 글 주소는 이 API로 안 와서, 원본 게시물 번호로 한 번 더 물어봐요(안 되면 비워 둬요)
+  const permalink = await graph(`${mediaId}?fields=permalink`, token).then((x) => x?.permalink ?? null).catch(() => null);
+  await db.from("ig_watch_media").upsert({
+    source: "mention", media_id: mediaId, source_key: acc.username, username: m.username ?? null, posted_at: m.timestamp ?? null,
+    kind: "피드", media_type: m.media_type ?? null, caption: cleanText(m.caption), permalink, media_url: m.media_url ?? null,
+    stored_path: await storeCopy(m.media_url, `mention/${acc.username}/${mediaId}`),
+    like_count: m.like_count ?? null, comments_count: m.comments_count ?? null, updated_at: now,
+  });
+}
+
+// deno-lint-ignore no-explicit-any
+async function onStoryMention(igId: string, m: any, att: any) {
+  const acc = await getAccount(igId);
+  if (!acc) return;
+  const sender = String(m?.sender?.id ?? "");
+  const mid = String(m?.message?.mid ?? `${sender}_${m?.timestamp ?? Date.now()}`);
+  const profile = await graph(`${sender}?fields=username`, acc.access_token).catch(() => ({}));
+  const url = att?.payload?.url;
+  let type = "";
+  const stored_path = await storeCopy(url, `story/${acc.username}/${mid.replace(/[^\w-]/g, "").slice(-60)}`, (t) => { type = t; });
+  const { error } = await db.from("ig_watch_media").upsert({
+    source: "story_mention", media_id: mid, source_key: acc.username, username: profile?.username ?? null,
+    posted_at: m?.timestamp ? new Date(Number(m.timestamp)).toISOString() : new Date().toISOString(), kind: "스토리",
+    media_type: type.startsWith("video") ? "VIDEO" : type ? "IMAGE" : null, media_url: url ?? null, stored_path, updated_at: new Date().toISOString(),
+  });
+  if (error) console.error("story mention save", error.message);
+}
+
 // deno-lint-ignore no-explicit-any
 async function handle(payload: any) {
   for (const entry of payload?.entry ?? []) {
     const igId = String(entry?.id ?? "");
     for (const c of entry?.changes ?? []) {
       if (c?.field === "comments") await onComment(igId, c.value).catch((e) => console.error("comment", String(e)));
+      if (c?.field === "mentions") await onMention(igId, c.value).catch((e) => console.error("mention", String(e)));
     }
     for (const m of entry?.messaging ?? []) {
       await onMessage(igId, m).catch((e) => console.error("message", String(e)));
