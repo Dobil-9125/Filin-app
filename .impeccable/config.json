@@ -1,0 +1,17 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "hiswill/index.html"
+        ],
+        "createdAt": "2026-12-14T07:07:17.050Z",
+        "reason": "Claude: matches existing FILIN brand bg #fffaf2 used in insights.html/watch.html"
+      }
+    ]
+  }
+}
