@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="theme-color" content="#14204a">
+<link rel="icon" href="icons/icon-192.png?v=5">
+<title>인스타 예약 올리기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700&display=swap">
+<style>
+/* FILIN 인스타 예약 올리기 확인 화면: 클로드가 넣은 카드뉴스를 보고 승인하면 정해 둔 시각에 올라가요(supabase/functions/ig-post). 스타일은 watch.html 과 같아요. */
+:root{--navy:#14204a;--ink:#1b2847;--muted:#636d86;--bg:#fffaf2;--card:#fff;--line:#efe4d2;--soft:#fbf3e6;--orange:#e8861d;--good:#2f7a4f;--bad:#c2412f;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--navy:#e9edf8;--ink:#e6e8ef;--muted:#9aa3b8;--bg:#121520;--card:#1a1e2b;--line:#2b3142;--soft:#20263a;--orange:#f2a24a;--good:#6cc08f;--bad:#ee7b69;color-scheme:dark}}
+:root[data-theme="dark"]{--navy:#e9edf8;--ink:#e6e8ef;--muted:#9aa3b8;--bg:#121520;--card:#1a1e2b;--line:#2b3142;--soft:#20263a;--orange:#f2a24a;--good:#6cc08f;--bad:#ee7b69;color-scheme:dark}
+*,*::before,*::after{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Noto Sans KR",system-ui,-apple-system,sans-serif;font-size:15px;line-height:1.55;word-break:keep-all}
+.page{max-width:1180px;margin:0 auto;padding:16px 16px 56px}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;justify-content:space-between;margin-bottom:14px}
+h1{margin:0;font-size:22px;color:var(--navy)}
+h2{margin:28px 0 8px;font-size:17px;color:var(--navy)}
+.muted{color:var(--muted);font-size:13px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+button,select,input{font:inherit;color:inherit}
+.tab{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:6px 14px;cursor:pointer}
+.tab[aria-pressed="true"]{background:var(--navy);color:var(--bg);border-color:var(--navy)}
+.tab[aria-pressed="true"] .muted{color:inherit;opacity:.75}
+.btn{border:0;background:var(--orange);color:#fff;border-radius:10px;padding:8px 14px;font-weight:700;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--muted);border:1px solid var(--line);font-weight:500}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.tile{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.tile b{display:block;font-size:22px;color:var(--navy);font-variant-numeric:tabular-nums}
+.tile span{font-size:13px;color:var(--muted)}
+.tile em{font-style:normal;font-size:12px;margin-left:4px}
+.up{color:var(--good)}.down{color:var(--bad)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:14px;background:var(--card)}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th{background:var(--soft);font-weight:700;font-size:13px;color:var(--muted);position:sticky;top:0}
+td.l,th.l{text-align:left}
+td.cap{max-width:260px;overflow:hidden;text-overflow:ellipsis}
+td a{color:var(--ink)}
+tr.sel td{background:var(--soft)}
+tr.click{cursor:pointer}
+.ratio{display:inline-flex;align-items:center;gap:6px}
+.bar{display:inline-block;width:70px;height:8px;border-radius:4px;background:var(--line);overflow:hidden;vertical-align:middle}
+.bar i{display:block;height:100%;background:var(--orange)}
+.login{max-width:360px;margin:12vh auto;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:24px}
+.login input{width:100%;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);margin:10px 0}
+.err{color:var(--bad);font-size:14px;min-height:1.4em}
+.note{margin-top:22px;font-size:13px;color:var(--muted)}
+.note li{margin:3px 0}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+select{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card)}
+[hidden]{display:none!important}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;overflow:hidden;display:flex;flex-direction:column}
+.card .ph{aspect-ratio:1/1;background:var(--soft);display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:13px;overflow:hidden}
+.card .ph img,.card .ph video{width:100%;height:100%;object-fit:cover;display:block}
+.card .bd{padding:10px 12px;font-size:13px;display:flex;flex-direction:column;gap:4px}
+.card .bd b{font-size:14px}
+.card .cap{color:var(--muted);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.badge{display:inline-block;font-size:11px;border-radius:999px;padding:1px 8px;background:var(--soft);color:var(--muted);margin-right:4px}
+.badge.new{background:var(--orange);color:#fff}
+.links{display:flex;gap:10px;flex-wrap:wrap}
+.links a{color:var(--ink);font-size:13px}
+td.err{color:var(--bad);white-space:normal;max-width:280px;text-align:left;font-size:12px}
+header a.nav{color:var(--muted);font-size:13px}
+
+.post{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:12px 0}
+.post .top{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;justify-content:space-between}
+.post h3{margin:0;font-size:16px;color:var(--navy)}
+.strip{display:flex;gap:8px;overflow-x:auto;margin:10px 0;scroll-snap-type:x mandatory}
+.strip img{height:300px;aspect-ratio:4/5;object-fit:cover;border-radius:10px;border:1px solid var(--line);scroll-snap-align:start;flex:none;background:var(--soft)}
+.post textarea{width:100%;min-height:150px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);font:inherit;font-size:14px}
+.post input[type=datetime-local],.post input[type=text]{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--bg)}
+.st{font-size:12px;border-radius:999px;padding:2px 10px;font-weight:700;background:var(--soft);color:var(--muted)}
+.st.draft{background:var(--orange);color:#fff}.st.approved{background:var(--navy);color:var(--bg)}.st.published{background:var(--good);color:#fff}.st.failed,.st.missed{background:var(--bad);color:#fff}
+.count{font-size:12px;color:var(--muted)}
+.msg{font-size:13px;min-height:1.3em}
+</style>
+</head>
+<body>
+<div class="page">
+  <section id="login" class="login" hidden>
+    <h1>인스타 예약 올리기</h1>
+    <p class="muted">성과 화면과 같은 비밀번호예요. 넣으면 이 기기에서는 다음부터 바로 열려요.</p>
+    <form id="loginForm">
+      <input id="pw" type="password" autocomplete="current-password" placeholder="비밀번호" required>
+      <div class="err" id="loginErr"></div>
+      <button class="btn" type="submit" style="width:100%">열기</button>
+    </form>
+  </section>
+
+  <main id="app" hidden>
+    <header>
+      <div>
+        <h1>인스타 예약 올리기</h1>
+        <div class="muted" id="updated"></div>
+      </div>
+      <div class="row">
+        <a class="nav" href="insights.html">성과 보기 →</a>
+        <button class="btn ghost" id="reload">새로고침</button>
+        <button class="btn ghost" id="logout">잠그기</button>
+      </div>
+    </header>
+    <p class="muted">그림·글·시각을 확인하고 <b>승인</b>을 누른 글만 그 시각에 자동으로 올라가요(10분 단위라 최대 10분 늦을 수 있어요). 승인 전에는 아무것도 올라가지 않아요.</p>
+    <h2>올릴 글</h2>
+    <div id="upcoming"></div>
+    <h2>지난 글</h2>
+    <div id="past"></div>
+  </main>
+</div>
+
+<script>
+const BASE = "https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-post?job=";
+const KEY_NAME = "filin_insights_key"; // 성과 화면과 같은 비밀번호
+const $ = (id) => document.getElementById(id);
+const store = {
+  get() { try { return localStorage.getItem(KEY_NAME) || ""; } catch { return ""; } },
+  set(v) { try { localStorage.setItem(KEY_NAME, v); } catch {} },
+  clear() { try { localStorage.removeItem(KEY_NAME); } catch {} },
+};
+let KEY = "";
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const safeUrl = (u) => /^https:\/\//.test(u || "") ? u : "";
+const STATUS = { draft: "확인 전", approved: "승인됨 · 올릴 차례 기다림", publishing: "올리는 중", published: "올림", failed: "실패", missed: "시각 놓침" };
+const DOW = ["일", "월", "화", "수", "목", "금", "토"];
+// 화면에서는 한국 시간으로 보여 주고 고쳐요
+const toLocalInput = (iso) => new Date(new Date(iso).getTime() + 9 * 3600e3).toISOString().slice(0, 16);
+const fromLocalInput = (v) => new Date(v + ":00+09:00").toISOString();
+const kstLabel = (iso) => { const d = new Date(new Date(iso).getTime() + 9 * 3600e3); return `${d.getUTCMonth() + 1}/${d.getUTCDate()}(${DOW[d.getUTCDay()]}) ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`; };
+const tags = (s) => (String(s).match(/#[^\s#]+/g) || []).length;
+
+async function call(job, body) {
+  const r = await fetch(BASE + job, body ? { method: "POST", headers: { "x-view-key": KEY, "Content-Type": "application/json" }, body: JSON.stringify(body) } : { headers: { "x-view-key": KEY } });
+  const j = await r.json().catch(() => ({ ok: false, error: "서버 답을 읽지 못했어요" }));
+  if (!r.ok || !j.ok) throw new Error(j.error || `오류 ${r.status}`);
+  return j.result;
+}
+function showLogin(msg) { $("app").hidden = true; $("login").hidden = false; $("loginErr").textContent = msg || ""; }
+
+function card(p) {
+  const editable = ["draft", "failed", "missed"].includes(p.status);
+  const imgs = (p.image_urls || []).map((u, i) => safeUrl(u) ? `<img src="${esc(u)}" alt="${i + 1}번째 장" loading="lazy">` : `<img alt="그림 없음">`).join("");
+  return `<article class="post" data-id="${p.id}">
+    <div class="top">
+      <h3>${esc(kstLabel(p.scheduled_at))} · ${esc(p.title || "(제목 없음)")}</h3>
+      <span><span class="st ${esc(p.status)}">${esc(STATUS[p.status] || p.status)}</span> <span class="muted">@${esc(p.account)} · ${(p.images || []).length}장</span></span>
+    </div>
+    <div class="strip">${imgs}</div>
+    ${editable ? `
+      <div class="row" style="margin-bottom:8px">
+        <label class="muted">올릴 시각(한국) <input type="datetime-local" class="when" value="${toLocalInput(p.scheduled_at)}"></label>
+        <label class="muted">이름 <input type="text" class="title" value="${esc(p.title)}"></label>
+      </div>
+      <textarea class="cap" aria-label="본문 글">${esc(p.caption)}</textarea>
+      <div class="count"></div>
+      <div class="row" style="margin-top:8px"><button class="btn ghost save">고친 것 저장</button><button class="btn approve">승인 (이대로 올리기)</button></div>`
+    : `<div style="white-space:pre-wrap;font-size:14px;border-top:1px solid var(--line);padding-top:8px">${esc(p.caption)}</div>
+      <div class="row" style="margin-top:8px">${p.status === "approved" ? `<button class="btn ghost hold">보류 (승인 취소)</button>` : ""}
+      ${safeUrl(p.permalink) ? `<a href="${esc(p.permalink)}" target="_blank" rel="noopener">인스타에서 보기</a>` : ""}</div>`}
+    ${p.error ? `<div class="err">${esc(p.error)}</div>` : ""}
+    <div class="msg"></div>
+  </article>`;
+}
+
+function render(posts) {
+  const now = Date.now();
+  const up = posts.filter((p) => !["published", "missed"].includes(p.status) && (Date.parse(p.scheduled_at) > now - 86400e3 || p.status !== "draft"));
+  const past = posts.filter((p) => !up.includes(p)).reverse();
+  $("upcoming").innerHTML = up.map(card).join("") || `<p class="muted">올릴 글이 없어요.</p>`;
+  $("past").innerHTML = past.map(card).join("") || `<p class="muted">아직 없어요.</p>`;
+  for (const el of document.querySelectorAll(".post")) {
+    const id = +el.dataset.id, msg = el.querySelector(".msg");
+    const cap = el.querySelector(".cap"), count = el.querySelector(".count");
+    const upd = () => { if (count) count.textContent = `${Array.from(cap.value).length} / 2,200자 · 해시태그 ${tags(cap.value)} / 30개`; };
+    if (cap) { cap.oninput = upd; upd(); }
+    const fields = () => ({ id, caption: cap.value, title: el.querySelector(".title").value, scheduled_at: fromLocalInput(el.querySelector(".when").value) });
+    const go = async (fn, done) => { msg.textContent = "처리 중…"; msg.className = "msg"; try { await fn(); msg.textContent = done; await refresh(); } catch (e) { msg.textContent = e.message; msg.className = "msg err"; } };
+    el.querySelector(".save")?.addEventListener("click", () => go(() => call("save", fields()), "저장했어요"));
+    el.querySelector(".approve")?.addEventListener("click", () => go(async () => { await call("save", fields()); await call("approve", { id }); }, "승인했어요"));
+    el.querySelector(".hold")?.addEventListener("click", () => go(() => call("hold", { id }), "보류했어요"));
+  }
+}
+
+async function refresh() {
+  const r = await call("list");
+  $("updated").textContent = "불러온 시각 " + new Date().toLocaleString("ko-KR");
+  render(r.posts || []);
+}
+async function start(key) {
+  KEY = key;
+  try { await refresh(); store.set(key); $("login").hidden = true; $("app").hidden = false; }
+  catch (e) { store.clear(); showLogin(e.message); }
+}
+$("loginForm").onsubmit = (e) => { e.preventDefault(); start($("pw").value.trim()); };
+$("logout").onclick = () => { store.clear(); KEY = ""; $("pw").value = ""; showLogin(""); };
+$("reload").onclick = () => refresh().catch((e) => { $("updated").textContent = e.message; });
+const saved = store.get();
+if (saved) start(saved); else showLogin("");
+</script>
+</body>
+</html>
