@@ -117,6 +117,7 @@ h3{font-size:16px;font-weight:700;letter-spacing:-.01em}
 .btn:active{transform:translateY(1px)}
 .btn.primary{background:var(--amber);color:var(--ink);box-shadow:0 3px 0 #e2a21c,0 10px 20px -10px rgba(226,162,28,.7)}
 .btn.sm{padding:9px 14px;font-size:13.5px;border-radius:11px}
+.btn:disabled{color:var(--muted,#8a8478);border-style:dashed;cursor:default;transform:none}
 .btn.ghost{background:var(--surface)}
 
 .hero{position:relative;border-radius:26px;overflow:hidden;background:radial-gradient(120% 80% at 100% 0%,#fff6dc 0%,rgba(255,246,220,0) 60%),linear-gradient(165deg,#e3edff 0%,#f3f7ff 58%,#fff3cf 100%);padding:26px 22px 0;display:grid;gap:14px;box-shadow:var(--shadow)}
@@ -276,60 +277,38 @@ const P = [
 ];
 const byId = Object.fromEntries(P.map(p=>[p.id,p]));
 
-/* ---------- 구매 링크 (개밥왕 스마트스토어) ----------
-   상품 주소를 알면 STORE_URL에 넣어 주세요. 없으면 스토어 안 검색 결과로 보내요. */
-const STORE = "https://smartstore.naver.com/gaebabking";
+/* ---------- 구매 링크 (FILIN 스마트스토어) ----------
+   상품 주소(smartstore.naver.com/filin/products/숫자)를 STORE_URL에 넣어 주세요. 없으면 스토어 안 검색 결과로 보내요.
+   NOT_IN_STORE에 있는 제품은 FILIN 스토어에 아직 없어서 구매 버튼 대신 '스토어 준비 중'이 보여요. */
+const STORE = "https://smartstore.naver.com/filin";
 const STORE_URL = {
-  "ns-cat-kitten-country": "https://smartstore.naver.com/gaebabking/products/13680020906",
-  "tow-pacific-stream-puppy": "https://smartstore.naver.com/gaebabking/products/12765059059",
-  "tow-prey-turkey-cat": "https://smartstore.naver.com/gaebabking/products/13585785169",
-  "tow-pacific-stream-dog": "https://smartstore.naver.com/gaebabking/products/13586433442",
-  "tow-prey-trout-dog": "https://smartstore.naver.com/gaebabking/products/13753838331",
-  "tow-prey-turkey-dog": "https://smartstore.naver.com/gaebabking/products/13753838333",
-  "tow-canyon-river-cat": "https://smartstore.naver.com/gaebabking/products/13585785168",
-  "bellfor-landgut-mini": "https://smartstore.naver.com/gaebabking/products/5419779306",
-  "bellfor-landgut": "https://smartstore.naver.com/gaebabking/products/13820687796",
-  "bellfor-naturgut-coldpressed": "https://smartstore.naver.com/gaebabking/products/13820790245",
-  "pv-cat-salmon-peas": "https://smartstore.naver.com/gaebabking/products/11586228961",
-  "pv-cat-chicken-peas": "https://smartstore.naver.com/gaebabking/products/13393753468",
-  "pv-dog-turkey-sweetpotato": "https://smartstore.naver.com/gaebabking/products/13679768191",
-  "pv-dog-pork-blueberry": "https://smartstore.naver.com/gaebabking/products/13679849300",
-  "pv-dog-salmon-peas": "https://smartstore.naver.com/gaebabking/products/13679849302",
-  "pv-dog-chicken-brownrice": "https://smartstore.naver.com/gaebabking/products/13679849304",
-  "ns-gf-chicken-peas": "https://smartstore.naver.com/gaebabking/products/13676893110",
-  "ns-gf-senior": "https://smartstore.naver.com/gaebabking/products/13676893113",
-  "ns-choice-whitefish-rice": "https://smartstore.naver.com/gaebabking/products/13676893115",
-  "ns-choice-puppy": "https://smartstore.naver.com/gaebabking/products/13676893116",
-  "ns-choice-performance": "https://smartstore.naver.com/gaebabking/products/13676893117",
-  "ns-choice-turkey-barley": "https://smartstore.naver.com/gaebabking/products/13676893118",
-  "ns-choice-chicken-barley": "https://smartstore.naver.com/gaebabking/products/13676893120",
-  "ns-choice-large-breed": "https://smartstore.naver.com/gaebabking/products/13676893121",
 };
+const NOT_IN_STORE = ["ns-choice-puppy","bellfor-naturgut-coldpressed"]; // 2026-12-24 기준 FILIN 스토어 미등록
 const STORE_Q = {
-  "tow-pacific-stream-dog":"토우 훈제연어 고구마", "tow-pacific-stream-puppy":"토우 퍼피", "tow-prey-trout-dog":"토우 프레이 송어",
-  "tow-prey-turkey-dog":"토우 프레이 칠면조", "tow-canyon-river-cat":"토우 고양이 송어", "tow-prey-turkey-cat":"토우 프레이 고양이",
-  "pv-dog-salmon-peas":"퓨어비타 연어", "pv-dog-pork-blueberry":"퓨어비타 포크", "pv-dog-turkey-sweetpotato":"퓨어비타 칠면조",
+  "tow-pacific-stream-dog":"토우 성견 훈제연어", "tow-pacific-stream-puppy":"토우 강아지사료 훈제연어", "tow-prey-trout-dog":"토우 프레이 송어",
+  "tow-prey-turkey-dog":"토우 프레이 강아지사료 칠면조", "tow-canyon-river-cat":"토우 고양이사료 송어", "tow-prey-turkey-cat":"토우 프레이 고양이사료",
+  "pv-dog-salmon-peas":"퓨어비타 강아지사료 연어", "pv-dog-pork-blueberry":"퓨어비타 돼지고기", "pv-dog-turkey-sweetpotato":"퓨어비타 칠면조",
   "pv-dog-chicken-brownrice":"퓨어비타 치킨 현미", "pv-cat-salmon-peas":"퓨어비타 캣 연어", "pv-cat-chicken-peas":"퓨어비타 캣 치킨",
-  "ns-choice-chicken-barley":"뉴트리소스 치킨", "ns-choice-turkey-barley":"뉴트리소스 칠면조", "ns-choice-whitefish-rice":"뉴트리소스 화이트피쉬",
-  "ns-choice-large-breed":"뉴트리소스 라지브리드", "ns-choice-performance":"뉴트리소스 퍼포먼스", "ns-choice-puppy":"뉴트리소스 퍼피",
-  "ns-gf-senior":"뉴트리소스 시니어", "ns-gf-chicken-peas":"뉴트리소스 그레인프리 치킨", "ns-cat-kitten-country":"뉴트리소스 캣",
-  "bellfor-naturgut-coldpressed":"벨포아", "bellfor-landgut":"벨포아", "bellfor-landgut-mini":"벨포아"
+  "ns-choice-chicken-barley":"초이스 치킨 보리", "ns-choice-turkey-barley":"초이스 칠면조", "ns-choice-whitefish-rice":"초이스 흰살생선",
+  "ns-choice-large-breed":"라지브리드", "ns-choice-performance":"퍼포먼스", "ns-gf-senior":"뉴트리소스 노견",
+  "ns-gf-chicken-peas":"뉴트리소스 그레인프리 치킨", "ns-cat-kitten-country":"뉴트리소스 키튼",
+  "bellfor-landgut":"벨포아 란트굿", "bellfor-landgut-mini":"벨포아 란트굿 미니"
 };
-const storeUrl = p=> STORE_URL[p.id] || `${STORE}/search?q=${encodeURIComponent(STORE_Q[p.id]||BRANDS[p.b].name)}`;
-// 용량별 가격 [판매가, 정가(할인 전, 없으면 생략)] · 개밥왕 스마트스토어 목록 기준 (2026-10-30)
+const storeUrl = p=> NOT_IN_STORE.includes(p.id) ? null : (STORE_URL[p.id] || `${STORE}/search?q=${encodeURIComponent(STORE_Q[p.id]||BRANDS[p.b].name)}`);
+// 용량별 가격 [판매가, 정가(할인 전, 없으면 생략)] · FILIN 스마트스토어 판매가 = 개밥왕 정가 (2026-12-24)
 const PRICE = {
  "tow-pacific-stream-dog":{2:[30000],4.5:[63000],5.6:[75000],12.2:[129000],18.14:[169000]},
  "tow-pacific-stream-puppy":{2:[30000],5.6:[69000],12.2:[119000]},
- "tow-prey-trout-dog":{3.63:[37100,53000],11.34:[139000]},
- "tow-prey-turkey-dog":{3.63:[37100,53000],11.34:[139000]},
+ "tow-prey-trout-dog":{3.63:[53000],11.34:[139000]},
+ "tow-prey-turkey-dog":{3.63:[53000],11.34:[139000]},
  "tow-canyon-river-cat":{1.36:[24000],2:[31000],4.5:[63000],6.6:[88000]},
  "tow-prey-turkey-cat":{2.72:[40000]},
- "pv-dog-salmon-peas":{1.81:[16000,25000],5.44:[43000,65000],11.3:[79000,119000]},
- "pv-dog-pork-blueberry":{1.81:[16000,27000],5.44:[43000,65000],11.3:[79000,129000]},
- "pv-dog-turkey-sweetpotato":{1.81:[16000,23000],5.44:[43000,59000],11.3:[79000,109000]},
- "pv-dog-chicken-brownrice":{1.81:[16000,23000],5.44:[43000,59000],11.3:[79000,105000]},
- "pv-cat-salmon-peas":{1.81:[24000],5.44:[43000,63000]},
- "pv-cat-chicken-peas":{1.81:[10700,22000],5.44:[31000,53000]},
+ "pv-dog-salmon-peas":{1.81:[25000],5.44:[65000],11.3:[119000]},
+ "pv-dog-pork-blueberry":{1.81:[27000],5.44:[65000],11.3:[129000]},
+ "pv-dog-turkey-sweetpotato":{1.81:[23000],5.44:[59000],11.3:[109000]},
+ "pv-dog-chicken-brownrice":{1.81:[23000],5.44:[59000],11.3:[105000]},
+ "pv-cat-salmon-peas":{1.81:[24000],5.44:[63000]},
+ "pv-cat-chicken-peas":{1.81:[22000],5.44:[53000]},
  "ns-choice-chicken-barley":{2.27:[25000],18.14:[129000]},
  "ns-choice-turkey-barley":{18.14:[139000]},
  "ns-choice-whitefish-rice":{2.27:[30000],18.14:[149000]},
@@ -338,12 +317,12 @@ const PRICE = {
  "ns-choice-puppy":{2.27:[25000]},
  "ns-gf-senior":{1.81:[25000],5.44:[65000],11.79:[119000]},
  "ns-gf-chicken-peas":{1.81:[25000],5.44:[65000],11.79:[119000]},
- "ns-cat-kitten-country":{1.81:[16000,23000],5.44:[43000,63000]},
+ "ns-cat-kitten-country":{1.81:[23000],5.44:[63000]},
  "bellfor-naturgut-coldpressed":{4:[68000]},
  "bellfor-landgut":{7.5:[145000]},
  "bellfor-landgut-mini":{1.2:[29900],2.5:[55000],7.5:[145000]}
 };
-const SOLDOUT = {"tow-canyon-river-cat":[6.6]}; // 스토어에서 일시품절
+const SOLDOUT = {"tow-canyon-river-cat":[6.6],"bellfor-landgut-mini":[1.2]}; // FILIN 스토어에서 살 수 없는 용량(품절·미등록)
 const won = n=> n.toLocaleString("ko-KR")+"원";
 const priceOf = (p,size)=> (PRICE[p.id]||{})[size] || null;
 const soldOut = (p,size)=> (SOLDOUT[p.id]||[]).includes(size);
@@ -457,6 +436,11 @@ function answerText(q,val){
   const opts=q.opts(ans), name=v=>(opts.find(o=>o[0]===v)||[v,v])[1];
   return q.multi ? (val.length?val.map(name).join(", "):q.none) : name(val);
 }
+// FILIN 스토어에 없는 제품은 링크 대신 눌리지 않는 '스토어 준비 중' 버튼
+function buyBtn(p,label,cls=""){
+  const u=storeUrl(p);
+  return u ? `<a class="btn primary${cls}" href="${u}" target="_blank" rel="noopener">${label}</a>` : `<button class="btn ghost${cls}" type="button" disabled>FILIN 스토어 준비 중</button>`;
+}
 function priceLine(p){
   const sizes=p.sizes||[], first=sizes.find(s=>priceOf(p,s)&&!soldOut(p,s))||sizes.find(s=>priceOf(p,s));
   if(!first) return "";
@@ -474,7 +458,7 @@ function recCard(r,i){
       ${priceLine(p)}
       <ul>${r.why.slice(0,3).map(w=>`<li>${esc(w)}</li>`).join("")}</ul>
       ${r.caution?`<p class="caution">⚠ ${esc(r.caution)}</p>`:""}
-      <div class="acts">${top?`<a class="btn primary" href="${storeUrl(p)}" target="_blank" rel="noopener">네이버 스토어에서 구매</a>`:""}<button class="btn ghost${top?"":" sm"}" type="button" data-open="${p.id}">${top?"자세히 보기":"원료·용량별 가격 보기"}</button></div>
+      <div class="acts">${top?buyBtn(p,"네이버 스토어에서 구매"):""}<button class="btn ghost${top?"":" sm"}" type="button" data-open="${p.id}">${top?"자세히 보기":"원료·용량별 가격 보기"}</button></div>
       ${top?`<button class="tofeed" type="button" data-tofeed><span>하루에 얼마나 주면 될까요?</span><b>급여량 계산하기 ↓</b></button>`:""}
     </div>
   </article>`;
@@ -535,9 +519,9 @@ function vResult(){
   if(recs.length) h += vSave(); // 추천 카드 바로 아래에 둬서 놓치지 않게 해요
   if(recs.length>1) h += compareTable(recs);
   if(out.length) h += `<p class="note">피해야 할 재료(${ans.allergies.map(allergenName).join("·")})가 주 원료인 제품 ${out.length}가지는 추천에서 뺐어요.</p>`;
-  if(recs.length) h += `<section class="cta"><h3>마음에 드는 사료를 찾았나요?</h3><p class="small">1순위 추천 <b>${esc(BRANDS[recs[0].p.b].name+" "+recs[0].p.n)}</b>, 네이버 스토어에서 바로 살 수 있어요. 다른 추천 사료도 카드를 눌러 구매 버튼을 찾을 수 있어요.</p>
-      <div class="row"><a class="btn primary" href="${storeUrl(recs[0].p)}" target="_blank" rel="noopener">네이버 스토어에서 구매하기</a><button class="btn ghost" type="button" data-share>결과 링크 복사</button></div></section>`;
-  h += `<p class="note">추천은 참고용이에요. 사료는 10일쯤에 걸쳐 천천히 바꾸고, 알러지나 건강 고민은 수의사 선생님과 먼저 상담해 주세요. 가격은 스마트스토어 기준(2026-10-30)이라 바뀔 수 있어요.</p>
+  if(recs.length) h += `<section class="cta"><h3>마음에 드는 사료를 찾았나요?</h3><p class="small">1순위 추천 <b>${esc(BRANDS[recs[0].p.b].name+" "+recs[0].p.n)}</b>, ${storeUrl(recs[0].p)?"네이버 스토어에서 바로 살 수 있어요":"FILIN 스토어에 곧 올라와요"}. 다른 추천 사료도 카드를 눌러 구매 버튼을 찾을 수 있어요.</p>
+      <div class="row">${buyBtn(recs[0].p,"네이버 스토어에서 구매하기")}<button class="btn ghost" type="button" data-share>결과 링크 복사</button></div></section>`;
+  h += `<p class="note">추천은 참고용이에요. 사료는 10일쯤에 걸쳐 천천히 바꾸고, 알러지나 건강 고민은 수의사 선생님과 먼저 상담해 주세요. 가격은 FILIN 스마트스토어 기준(2026-12-24)이라 바뀔 수 있어요.</p>
     <button class="btn ghost block" type="button" data-restart>처음부터 다시</button>`;
   return h;
 }
@@ -757,7 +741,7 @@ function openProduct(id){
       ${p.also&&Object.keys(p.also).length?`<dt>함께 든 원료</dt><dd>${Object.entries(p.also).map(([k,v])=>`${allergenName(k)} (${esc(v)})`).join(", ")}</dd>`:""}
       <dt>열량</dt><dd>${p.kcal?`${p.kcal.toLocaleString("ko-KR")} kcal/kg`:"표기 준비 중"}</dd>
     </dl>
-    <a class="btn primary block" href="${storeUrl(p)}" target="_blank" rel="noopener">네이버 스토어에서 구매하기</a>
+    ${buyBtn(p,"네이버 스토어에서 구매하기"," block")}
     <button class="btn ghost block" type="button" data-tofeed>하루 급여량 계산하기</button>`;
   $("#sheetBg").hidden=false; document.body.style.overflow="hidden"; $("#sheet").scrollTop=0;
   $("#sheet [data-close]").focus();

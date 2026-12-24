@@ -888,7 +888,7 @@ function openProduct(id, opt={}){
       <label class="f">용량<select id="b-size">${sizes.map(s=>{const pr=priceOf(p,s);return `<option value="${s}" ${s===buy.size?"selected":""}>${szText(s)}${pr?` · ${won(buy.mode==="auto"?autoPrice(pr[0]):pr[0])}`:""}${soldOut(p,s)?" (일시품절)":""}${p.sizes?"":" (예시)"}</option>`}).join("")}</select></label>
       ${(()=>{const pr=priceOf(p,buy.size); if(!pr) return ""; const now=buy.mode==="auto"?autoPrice(pr[0]):pr[0], was=buy.mode==="auto"?pr[0]:pr[1];
         return `<div class="pricebox">${was?`<s>${won(was)}</s>`:""}<b>${won(now)}</b><span class="small muted">${szText(buy.size)} · 100g당 ${won(Math.round(now/(buy.size*10)))}${buy.mode==="auto"?" · 정기배송 7% 할인가":""}</span>${soldOut(p,buy.size)?'<span class="badge">일시품절</span>':""}</div>`;})()}
-      <p class="small muted">가격은 개밥왕 스마트스토어 기준이에요. 실제 결제 금액은 스토어에서 확인해 주세요.</p>
+      <p class="small muted">가격은 FILIN 스마트스토어 기준이에요. 실제 결제 금액은 스토어에서 확인해 주세요.</p>
       ${buy.mode==="auto"?`
         <label class="f">배송 주기<select id="b-weeks">${[1,2,3,4,5,6,7,8,10,12].map(w=>`<option value="${w}" ${w===buy.weeks?"selected":""}>${w}주마다${w===sug&&fits?" (추천)":""}</option>`).join("")}</select></label>
         <p class="hint">${fits?`${esc(pt.name)} 기준 하루 ${feeding(pt,p.kcal||DEFAULT_KCAL).grams}g이라 ${buy.size}kg은 약 ${bagDays(pt,p,buy.size)}일 가요. <b>${sug}주마다</b> 받으면 떨어지기 전에 도착해요.`:`${spName(p.sp)}용 제품이라 ${esc(pt.name)} 급여량으로는 계산하지 않았어요. 주기를 직접 골라 주세요.`}</p>
@@ -942,8 +942,8 @@ function orderCard(o){
   </div>`;
 }
 function placeOrder(id){
-  // 1단계: 결제는 개밥왕 스마트스토어에서 해요. 스토어 주문을 앱 주문내역에 띄우는 건 네이버 커머스 API 연동 뒤에 해요.
-  window.open(STORE_URL[id]||STORE, "_blank", "noopener");
+  // 1단계: 결제는 FILIN 스마트스토어에서 해요. 스토어 주문을 앱 주문내역에 띄우는 건 네이버 커머스 API 연동 뒤에 해요.
+  window.open(storeUrl(byId[id])||STORE, "_blank", "noopener");
   toast(`스마트스토어에서 ${szText(buy.size)}을 골라 결제해 주세요.`);
 }
 
