@@ -14,9 +14,9 @@
 <style>
 /* 앱(index.html)과 같은 색, 글꼴은 프리텐다드. 넓은 화면에서는 가운데 한 열로 보여요 */
 :root{
-  --bg:#ffffff; --surface:#ffffff; --ink:#1c2848; --muted:#636d86; --line:#e7e8ef;
-  --slate:#1c2848; --slate-ink:#ffffff; --amber:#f49cba; --amber-soft:#fde9f1; --amber-ink:#8c2d57;
-  --coral:#d23f78; --pink:#f49cba; --sky:#eef0f6; --peach:#ffeadf; --mint:#e2f5ea; --lilac:#fde9f1;
+  --bg:#ffffff; --surface:#ffffff; --ink:#192f53; --muted:#636d86; --line:#e7e8ef;
+  --slate:#192f53; --slate-ink:#ffffff; --amber:#f59dba; --amber-soft:#fde9f1; --amber-ink:#8c2d57;
+  --coral:#d23f78; --pink:#f59dba; --sky:#eef0f6; --peach:#ffeadf; --mint:#e2f5ea; --lilac:#fde9f1;
   --good:#2f7a4f; --warn:#b4531a;
   --display:"Pretendard Variable",Pretendard,system-ui,sans-serif;
   --body:"Pretendard Variable",Pretendard,system-ui,-apple-system,sans-serif;
@@ -80,7 +80,7 @@ dl.spec dd{margin:0}
 .save .agree .link{margin-left:4px}
 .save .err{font-size:13px;color:var(--coral)}
 .save .hp{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
-.savebar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:15;border:0;border-radius:999px;padding:12px 20px;background:var(--slate);color:var(--slate-ink);font:inherit;font-weight:700;font-size:15px;box-shadow:0 6px 18px rgba(23,51,107,.28);cursor:pointer;white-space:nowrap}
+.savebar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(14px + env(safe-area-inset-bottom,0px));z-index:15;border:0;border-radius:999px;padding:12px 20px;background:var(--slate);color:var(--slate-ink);font:inherit;font-weight:700;font-size:15px;box-shadow:0 6px 18px rgba(25,47,83,.28);cursor:pointer;white-space:nowrap}
 .savehint{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;border:0;border-radius:12px;padding:10px 14px;background:var(--amber-soft);color:var(--amber-ink);font:inherit;font-size:13.5px;text-align:left;cursor:pointer}
 .savehint b{white-space:nowrap;font-weight:700}
 .save.done{background:var(--amber-soft);border-color:var(--amber-soft)}
@@ -100,7 +100,7 @@ dl.spec dd{margin:0}
 
 
 /* ---------- 2026-11-26 디자인 손질: 그림자 카드, 큰 선택 버튼, 1순위 추천 강조 ---------- */
-:root{--shadow:0 1px 2px rgba(27,40,71,.05),0 12px 28px -14px rgba(27,40,71,.22);--shadow-s:0 1px 2px rgba(27,40,71,.06),0 4px 12px -6px rgba(27,40,71,.14)}
+:root{--shadow:0 1px 2px rgba(25,47,83,.05),0 12px 28px -14px rgba(25,47,83,.22);--shadow-s:0 1px 2px rgba(25,47,83,.06),0 4px 12px -6px rgba(25,47,83,.14)}
 html{-webkit-text-size-adjust:100%}
 body{min-height:100vh;min-height:100dvh;display:flex;flex-direction:column;-webkit-font-smoothing:antialiased}
 .page{flex:1;width:100%;display:flex;flex-direction:column}
@@ -109,7 +109,7 @@ h1,h2,h3{text-wrap:balance;margin:0}
 h1{font-family:var(--display);font-weight:700;font-size:27px;line-height:1.3;letter-spacing:-.03em;color:var(--slate)}
 h2{font-size:20px;font-weight:700;letter-spacing:-.01em}
 h3{font-size:16px;font-weight:700;letter-spacing:-.01em}
-.eyebrow{display:inline-flex;align-self:flex-start;align-items:center;gap:6px;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--slate);background:rgba(255,255,255,.75);border:1px solid rgba(23,51,107,.1);border-radius:999px;padding:3px 10px}
+.eyebrow{display:inline-flex;align-self:flex-start;align-items:center;gap:6px;font-size:12px;font-weight:500;letter-spacing:.04em;color:var(--slate);background:rgba(255,255,255,.75);border:1px solid rgba(25,47,83,.1);border-radius:999px;padding:3px 10px}
 .eyebrow::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--coral)}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:0;border-radius:14px;padding:13px 18px;font:inherit;font-weight:700;font-size:15px;cursor:pointer;text-decoration:none;transition:transform .12s ease,box-shadow .12s ease}
 .btn:active{transform:translateY(1px)}
@@ -118,7 +118,7 @@ h3{font-size:16px;font-weight:700;letter-spacing:-.01em}
 .btn:disabled{color:var(--muted,#8a8478);border-style:dashed;cursor:default;transform:none}
 .btn.ghost{background:var(--surface)}
 
-.hero{position:relative;border-radius:26px;overflow:hidden;background:radial-gradient(120% 80% at 100% 0%,rgba(244,156,186,.22) 0%,rgba(244,156,186,0) 60%),var(--slate);padding:26px 22px 0;display:grid;gap:14px;box-shadow:var(--shadow)}
+.hero{position:relative;border-radius:26px;overflow:hidden;background:radial-gradient(120% 80% at 100% 0%,rgba(245,157,186,.22) 0%,rgba(245,157,186,0) 60%),var(--slate);padding:26px 22px 0;display:grid;gap:14px;box-shadow:var(--shadow)}
 .hero .txt{display:flex;flex-direction:column;gap:14px;min-width:0}
 .hero .facts li,.hero .eyebrow{background:#fff}.hero h1{color:#fff}.hero h1 em{color:var(--pink)}
 .hero p{color:#d3d8e6;font-size:15px;line-height:1.65;text-wrap:pretty}
@@ -150,7 +150,7 @@ h1 br.pc{display:none}
 .answer{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .answer.one{grid-template-columns:1fr}
 .chip{position:relative;display:flex;align-items:center;gap:10px;min-height:54px;border:1.5px solid transparent;background:var(--surface);color:var(--ink);border-radius:14px;padding:10px 14px;font:inherit;font-size:15px;font-weight:500;line-height:1.35;text-align:left;cursor:pointer;box-shadow:var(--shadow-s);transition:border-color .12s ease,background .12s ease,transform .12s ease}
-.chip:hover{border-color:rgba(23,51,107,.25)}
+.chip:hover{border-color:rgba(25,47,83,.25)}
 .chip:active{transform:scale(.985)}
 .chip[aria-pressed="true"]{background:var(--slate);color:var(--slate-ink);border-color:var(--slate)}
 .chip[aria-pressed="true"]::after{content:"✓";margin-left:auto;font-weight:700}
