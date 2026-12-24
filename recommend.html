@@ -128,7 +128,7 @@ h3{font-size:16px;font-weight:700;letter-spacing:-.01em}
 .hero .btn{align-self:flex-start;padding:15px 24px;font-size:16px}
 .duo{display:flex;justify-content:center;align-items:flex-end;position:relative;margin-top:2px}
 .duo::before{content:"";position:absolute;left:-22px;right:-22px;bottom:0;height:40px;background:#cfe8c4;border-radius:50% 50% 0 0/100% 100% 0 0}
-.duo img{position:relative;height:184px;width:auto;max-width:48%;object-fit:contain;filter:drop-shadow(0 8px 10px rgba(27,40,71,.16))}
+.duo img{position:relative;height:184px;width:auto;max-width:48%;object-fit:contain;object-position:50% 100%;filter:drop-shadow(0 8px 10px rgba(27,40,71,.16))}
 .duo img+img{margin-left:-14px}
 @media (prefers-reduced-motion:no-preference){.duo img:first-child{animation:wave 2.6s ease-in-out infinite;transform-origin:50% 100%}@keyframes wave{0%,100%{transform:rotate(0)}50%{transform:rotate(-3deg)}}}
 @media (min-width:600px){h1{font-size:34px}.hero{grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);align-items:end;padding:34px 30px 0}.hero .txt{padding-bottom:34px}.duo img{height:210px}}
@@ -277,7 +277,7 @@ function fromHash(){
 }
 
 function bubble(who, html){
-  const av = who==="me" ? "" : `<img class="av" src="${who==="seri"?"img/seri-hi.png":"img/oli-hi.png"}" alt="${who==="seri"?"세리":"올리"}">`;
+  const av = who==="me" ? "" : `<img class="av" src="${who==="seri"?"img/seri-peek.png":"img/oli-peek.png"}" alt="${who==="seri"?"세리":"올리"}">`;
   return `<div class="msg ${who}">${av}<div class="bub">${html}</div></div>`;
 }
 function answerText(q,val){
@@ -323,7 +323,7 @@ function vStart(){
         <ul class="facts"><li>질문 <b>5개</b></li><li><b>1분</b>이면 끝</li><li>회원가입 없이</li></ul>
         <button class="btn primary" type="button" data-begin>추천받기 시작 →</button>
       </div>
-      <div class="duo"><img src="img/oli-hi.png" alt="올리"><img src="img/seri-hi.png" alt="세리"></div>
+      <div class="duo"><img src="img/oli-peek.png" alt="올리"><img src="img/seri-peek.png" alt="세리"></div>
     </section>
     <section class="how"><h2>이렇게 골라요</h2>
       <ol class="steps">
@@ -344,7 +344,7 @@ function vChat(){
     } else {
       h += chatNav();
       const opts=q.opts(ans), pet=q.key==="sp";
-      h += `<div class="answer${!pet && opts.some(o=>o[1].length>13)?" one":""}">${opts.map(([v,l])=>`<button class="chip${pet?" pet":""}" type="button" data-ans="${v}" aria-pressed="${q.multi?ans[q.key].includes(v):ans[q.key]===v}">${pet?`<img src="${v==="dog"?"img/oli-hi.png":"img/seri-hi.png"}" alt="">`:""}${l}</button>`).join("")}</div>`;
+      h += `<div class="answer${!pet && opts.some(o=>o[1].length>13)?" one":""}">${opts.map(([v,l])=>`<button class="chip${pet?" pet":""}" type="button" data-ans="${v}" aria-pressed="${q.multi?ans[q.key].includes(v):ans[q.key]===v}">${pet?`<img src="${v==="dog"?"img/oli-peek.png":"img/seri-peek.png"}" alt="">`:""}${l}</button>`).join("")}</div>`;
       const last = i===list.length-1;
       if(q.multi) h += `<div class="actions${last?" solo":""}"><button class="btn ghost" type="button" data-none>${q.none}</button>${last?"":`<button class="btn primary" type="button" data-next>다음</button>`}</div>`;
       if(last) h += `<button class="btn primary block" type="button" data-next>추천 보기</button>`;
