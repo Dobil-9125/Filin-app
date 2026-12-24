@@ -79,7 +79,7 @@ def build_recommend():
     s = replace_once(s, 'content="img/oli-seri-mealtime.jpg"', f'content="{data_uri("img/oli-seri-mealtime.jpg")}"')
     s = s.replace('href="./"', f'href="{SITE}"')
     s = s.replace('href="privacy.html"', f'href="{SITE}privacy.html"')
-    for name in ["filin-badge.png", "seri-hi.png", "oli-hi.png"]:
+    for name in ["filin-badge.png", "seri-peek.png", "oli-peek.png"]:
         s = s.replace(f'"img/{name}"', f'"{data_uri("img/" + name)}"')
     # 제품 사진: 제품 id 순서대로 담아요
     ids = re.findall(r'^ \{id:"([^"]+)"', read("js/catalog.js"), re.M)
