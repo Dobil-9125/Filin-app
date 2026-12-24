@@ -207,6 +207,10 @@ h3{font-size:16px;font-weight:700;letter-spacing:-.01em}
 .feed .seg button[aria-pressed=true]{background:var(--slate);color:#fff;font-weight:700}
 .tofeed{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;margin-top:8px;border:0;border-radius:12px;padding:11px 14px;background:var(--amber-soft);color:var(--amber-ink);font:inherit;font-size:13.5px;cursor:pointer;text-align:left}
 .tofeed b{white-space:nowrap;font-weight:700}
+.retry{display:flex;align-items:center;justify-content:center;gap:10px;flex-wrap:wrap;width:100%;border:1.5px solid var(--slate);border-radius:14px;padding:13px 16px;background:var(--surface);color:var(--slate);font:inherit;font-size:15px;cursor:pointer}
+.retry b{font-weight:700}
+.retry span{font-size:13px;opacity:.8}
+.retry:focus-visible{outline:2px solid var(--amber);outline-offset:2px}
 #feedBox{scroll-margin-top:70px}
 .feed .mealrow{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:13.5px;font-weight:500}
 .feed .mealrow .seg{flex:1 1 200px}
@@ -541,6 +545,8 @@ function vResult(){
   h += chatNav();
   if(recs.length) h += `<button class="savehint" type="button" data-tosave ${saveState==="done"?"hidden":""}><span>번호를 남기면 이 결과를 저장해 둘 수 있어요</span><b>저장해 두기 ↓</b></button>`;
   h += `<section class="stack" id="recEnd" style="gap:12px">${recs.length?`<div class="sechead"><h2>올리의 추천 ${recs.length}가지</h2><span>${esc(spName(ans.sp))} · ${esc(stageName(ans.stage,ans.sp))}</span></div>`:""}${recs.map(recCard).join("")}</section>`;
+  // 추천 카드를 다 본 자리에서 바로 다시 해 볼 수 있게 해요
+  h += `<button class="retry" type="button" data-restart><b>↺ 다시 해보기</b><span>다른 답으로 새로 추천받기</span></button>`;
   if(recs.length) h += vFeed();
   if(recs.length) h += vSave(); // 추천 카드 바로 아래에 둬서 놓치지 않게 해요
   if(recs.length>1) h += compareTable(recs);
@@ -548,7 +554,7 @@ function vResult(){
   if(recs.length) h += `<section class="cta"><h3>마음에 드는 사료를 찾았나요?</h3><p class="small">1순위 추천 <b>${esc(BRANDS[recs[0].p.b].name+" "+recs[0].p.n)}</b>, ${storeUrl(recs[0].p)?"네이버 스토어에서 바로 살 수 있어요":"FILIN 스토어에 곧 올라와요"}. 다른 추천 사료도 카드를 눌러 구매 버튼을 찾을 수 있어요.</p>
       <div class="row">${buyBtn(recs[0].p,"네이버 스토어에서 구매하기")}<button class="btn ghost" type="button" data-share>결과 링크 복사</button></div></section>`;
   h += `<p class="note">추천은 참고용이에요. 사료는 10일쯤에 걸쳐 천천히 바꾸고, 알러지나 건강 고민은 수의사 선생님과 먼저 상담해 주세요. 가격은 FILIN 스마트스토어 기준(2026-12-24)이라 바뀔 수 있어요.</p>
-    <button class="btn ghost block" type="button" data-restart>처음부터 다시</button>`;
+    <button class="btn dark block" type="button" data-restart>↺ 처음부터 다시 해보기</button>`;
   return h;
 }
 /* ---------- 급여량 안내 ----------
