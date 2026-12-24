@@ -39,60 +39,38 @@ const P = [
 ];
 const byId = Object.fromEntries(P.map(p=>[p.id,p]));
 
-/* ---------- 구매 링크 (개밥왕 스마트스토어) ----------
-   상품 주소를 알면 STORE_URL에 넣어 주세요. 없으면 스토어 안 검색 결과로 보내요. */
-const STORE = "https://smartstore.naver.com/gaebabking";
+/* ---------- 구매 링크 (FILIN 스마트스토어) ----------
+   상품 주소(smartstore.naver.com/filin/products/숫자)를 STORE_URL에 넣어 주세요. 없으면 스토어 안 검색 결과로 보내요.
+   NOT_IN_STORE에 있는 제품은 FILIN 스토어에 아직 없어서 구매 버튼 대신 '스토어 준비 중'이 보여요. */
+const STORE = "https://smartstore.naver.com/filin";
 const STORE_URL = {
-  "ns-cat-kitten-country": "https://smartstore.naver.com/gaebabking/products/13680020906",
-  "tow-pacific-stream-puppy": "https://smartstore.naver.com/gaebabking/products/12765059059",
-  "tow-prey-turkey-cat": "https://smartstore.naver.com/gaebabking/products/13585785169",
-  "tow-pacific-stream-dog": "https://smartstore.naver.com/gaebabking/products/13586433442",
-  "tow-prey-trout-dog": "https://smartstore.naver.com/gaebabking/products/13753838331",
-  "tow-prey-turkey-dog": "https://smartstore.naver.com/gaebabking/products/13753838333",
-  "tow-canyon-river-cat": "https://smartstore.naver.com/gaebabking/products/13585785168",
-  "bellfor-landgut-mini": "https://smartstore.naver.com/gaebabking/products/5419779306",
-  "bellfor-landgut": "https://smartstore.naver.com/gaebabking/products/13820687796",
-  "bellfor-naturgut-coldpressed": "https://smartstore.naver.com/gaebabking/products/13820790245",
-  "pv-cat-salmon-peas": "https://smartstore.naver.com/gaebabking/products/11586228961",
-  "pv-cat-chicken-peas": "https://smartstore.naver.com/gaebabking/products/13393753468",
-  "pv-dog-turkey-sweetpotato": "https://smartstore.naver.com/gaebabking/products/13679768191",
-  "pv-dog-pork-blueberry": "https://smartstore.naver.com/gaebabking/products/13679849300",
-  "pv-dog-salmon-peas": "https://smartstore.naver.com/gaebabking/products/13679849302",
-  "pv-dog-chicken-brownrice": "https://smartstore.naver.com/gaebabking/products/13679849304",
-  "ns-gf-chicken-peas": "https://smartstore.naver.com/gaebabking/products/13676893110",
-  "ns-gf-senior": "https://smartstore.naver.com/gaebabking/products/13676893113",
-  "ns-choice-whitefish-rice": "https://smartstore.naver.com/gaebabking/products/13676893115",
-  "ns-choice-puppy": "https://smartstore.naver.com/gaebabking/products/13676893116",
-  "ns-choice-performance": "https://smartstore.naver.com/gaebabking/products/13676893117",
-  "ns-choice-turkey-barley": "https://smartstore.naver.com/gaebabking/products/13676893118",
-  "ns-choice-chicken-barley": "https://smartstore.naver.com/gaebabking/products/13676893120",
-  "ns-choice-large-breed": "https://smartstore.naver.com/gaebabking/products/13676893121",
 };
+const NOT_IN_STORE = ["ns-choice-puppy","bellfor-naturgut-coldpressed"]; // 2026-12-24 기준 FILIN 스토어 미등록
 const STORE_Q = {
-  "tow-pacific-stream-dog":"토우 훈제연어 고구마", "tow-pacific-stream-puppy":"토우 퍼피", "tow-prey-trout-dog":"토우 프레이 송어",
-  "tow-prey-turkey-dog":"토우 프레이 칠면조", "tow-canyon-river-cat":"토우 고양이 송어", "tow-prey-turkey-cat":"토우 프레이 고양이",
-  "pv-dog-salmon-peas":"퓨어비타 연어", "pv-dog-pork-blueberry":"퓨어비타 포크", "pv-dog-turkey-sweetpotato":"퓨어비타 칠면조",
+  "tow-pacific-stream-dog":"토우 성견 훈제연어", "tow-pacific-stream-puppy":"토우 강아지사료 훈제연어", "tow-prey-trout-dog":"토우 프레이 송어",
+  "tow-prey-turkey-dog":"토우 프레이 강아지사료 칠면조", "tow-canyon-river-cat":"토우 고양이사료 송어", "tow-prey-turkey-cat":"토우 프레이 고양이사료",
+  "pv-dog-salmon-peas":"퓨어비타 강아지사료 연어", "pv-dog-pork-blueberry":"퓨어비타 돼지고기", "pv-dog-turkey-sweetpotato":"퓨어비타 칠면조",
   "pv-dog-chicken-brownrice":"퓨어비타 치킨 현미", "pv-cat-salmon-peas":"퓨어비타 캣 연어", "pv-cat-chicken-peas":"퓨어비타 캣 치킨",
-  "ns-choice-chicken-barley":"뉴트리소스 치킨", "ns-choice-turkey-barley":"뉴트리소스 칠면조", "ns-choice-whitefish-rice":"뉴트리소스 화이트피쉬",
-  "ns-choice-large-breed":"뉴트리소스 라지브리드", "ns-choice-performance":"뉴트리소스 퍼포먼스", "ns-choice-puppy":"뉴트리소스 퍼피",
-  "ns-gf-senior":"뉴트리소스 시니어", "ns-gf-chicken-peas":"뉴트리소스 그레인프리 치킨", "ns-cat-kitten-country":"뉴트리소스 캣",
-  "bellfor-naturgut-coldpressed":"벨포아", "bellfor-landgut":"벨포아", "bellfor-landgut-mini":"벨포아"
+  "ns-choice-chicken-barley":"초이스 치킨 보리", "ns-choice-turkey-barley":"초이스 칠면조", "ns-choice-whitefish-rice":"초이스 흰살생선",
+  "ns-choice-large-breed":"라지브리드", "ns-choice-performance":"퍼포먼스", "ns-gf-senior":"뉴트리소스 노견",
+  "ns-gf-chicken-peas":"뉴트리소스 그레인프리 치킨", "ns-cat-kitten-country":"뉴트리소스 키튼",
+  "bellfor-landgut":"벨포아 란트굿", "bellfor-landgut-mini":"벨포아 란트굿 미니"
 };
-const storeUrl = p=> STORE_URL[p.id] || `${STORE}/search?q=${encodeURIComponent(STORE_Q[p.id]||BRANDS[p.b].name)}`;
-// 용량별 가격 [판매가, 정가(할인 전, 없으면 생략)] · 개밥왕 스마트스토어 목록 기준 (2026-10-30)
+const storeUrl = p=> NOT_IN_STORE.includes(p.id) ? null : (STORE_URL[p.id] || `${STORE}/search?q=${encodeURIComponent(STORE_Q[p.id]||BRANDS[p.b].name)}`);
+// 용량별 가격 [판매가, 정가(할인 전, 없으면 생략)] · FILIN 스마트스토어 판매가 = 개밥왕 정가 (2026-12-24)
 const PRICE = {
  "tow-pacific-stream-dog":{2:[30000],4.5:[63000],5.6:[75000],12.2:[129000],18.14:[169000]},
  "tow-pacific-stream-puppy":{2:[30000],5.6:[69000],12.2:[119000]},
- "tow-prey-trout-dog":{3.63:[37100,53000],11.34:[139000]},
- "tow-prey-turkey-dog":{3.63:[37100,53000],11.34:[139000]},
+ "tow-prey-trout-dog":{3.63:[53000],11.34:[139000]},
+ "tow-prey-turkey-dog":{3.63:[53000],11.34:[139000]},
  "tow-canyon-river-cat":{1.36:[24000],2:[31000],4.5:[63000],6.6:[88000]},
  "tow-prey-turkey-cat":{2.72:[40000]},
- "pv-dog-salmon-peas":{1.81:[16000,25000],5.44:[43000,65000],11.3:[79000,119000]},
- "pv-dog-pork-blueberry":{1.81:[16000,27000],5.44:[43000,65000],11.3:[79000,129000]},
- "pv-dog-turkey-sweetpotato":{1.81:[16000,23000],5.44:[43000,59000],11.3:[79000,109000]},
- "pv-dog-chicken-brownrice":{1.81:[16000,23000],5.44:[43000,59000],11.3:[79000,105000]},
- "pv-cat-salmon-peas":{1.81:[24000],5.44:[43000,63000]},
- "pv-cat-chicken-peas":{1.81:[10700,22000],5.44:[31000,53000]},
+ "pv-dog-salmon-peas":{1.81:[25000],5.44:[65000],11.3:[119000]},
+ "pv-dog-pork-blueberry":{1.81:[27000],5.44:[65000],11.3:[129000]},
+ "pv-dog-turkey-sweetpotato":{1.81:[23000],5.44:[59000],11.3:[109000]},
+ "pv-dog-chicken-brownrice":{1.81:[23000],5.44:[59000],11.3:[105000]},
+ "pv-cat-salmon-peas":{1.81:[24000],5.44:[63000]},
+ "pv-cat-chicken-peas":{1.81:[22000],5.44:[53000]},
  "ns-choice-chicken-barley":{2.27:[25000],18.14:[129000]},
  "ns-choice-turkey-barley":{18.14:[139000]},
  "ns-choice-whitefish-rice":{2.27:[30000],18.14:[149000]},
@@ -101,12 +79,12 @@ const PRICE = {
  "ns-choice-puppy":{2.27:[25000]},
  "ns-gf-senior":{1.81:[25000],5.44:[65000],11.79:[119000]},
  "ns-gf-chicken-peas":{1.81:[25000],5.44:[65000],11.79:[119000]},
- "ns-cat-kitten-country":{1.81:[16000,23000],5.44:[43000,63000]},
+ "ns-cat-kitten-country":{1.81:[23000],5.44:[63000]},
  "bellfor-naturgut-coldpressed":{4:[68000]},
  "bellfor-landgut":{7.5:[145000]},
  "bellfor-landgut-mini":{1.2:[29900],2.5:[55000],7.5:[145000]}
 };
-const SOLDOUT = {"tow-canyon-river-cat":[6.6]}; // 스토어에서 일시품절
+const SOLDOUT = {"tow-canyon-river-cat":[6.6],"bellfor-landgut-mini":[1.2]}; // FILIN 스토어에서 살 수 없는 용량(품절·미등록)
 const won = n=> n.toLocaleString("ko-KR")+"원";
 const priceOf = (p,size)=> (PRICE[p.id]||{})[size] || null;
 const soldOut = (p,size)=> (SOLDOUT[p.id]||[]).includes(size);

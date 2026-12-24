@@ -116,6 +116,7 @@ h3{font-size:16px;font-weight:700;letter-spacing:-.01em}
 .btn:active{transform:translateY(1px)}
 .btn.primary{background:var(--amber);color:var(--ink);box-shadow:0 3px 0 #e2a21c,0 10px 20px -10px rgba(226,162,28,.7)}
 .btn.sm{padding:9px 14px;font-size:13.5px;border-radius:11px}
+.btn:disabled{color:var(--muted,#8a8478);border-style:dashed;cursor:default;transform:none}
 .btn.ghost{background:var(--surface)}
 
 .hero{position:relative;border-radius:26px;overflow:hidden;background:radial-gradient(120% 80% at 100% 0%,#fff6dc 0%,rgba(255,246,220,0) 60%),linear-gradient(165deg,#e3edff 0%,#f3f7ff 58%,#fff3cf 100%);padding:26px 22px 0;display:grid;gap:14px;box-shadow:var(--shadow)}
@@ -283,6 +284,11 @@ function answerText(q,val){
   const opts=q.opts(ans), name=v=>(opts.find(o=>o[0]===v)||[v,v])[1];
   return q.multi ? (val.length?val.map(name).join(", "):q.none) : name(val);
 }
+// FILIN 스토어에 없는 제품은 링크 대신 눌리지 않는 '스토어 준비 중' 버튼
+function buyBtn(p,label,cls=""){
+  const u=storeUrl(p);
+  return u ? `<a class="btn primary${cls}" href="${u}" target="_blank" rel="noopener">${label}</a>` : `<button class="btn ghost${cls}" type="button" disabled>FILIN 스토어 준비 중</button>`;
+}
 function priceLine(p){
   const sizes=p.sizes||[], first=sizes.find(s=>priceOf(p,s)&&!soldOut(p,s))||sizes.find(s=>priceOf(p,s));
   if(!first) return "";
@@ -300,7 +306,7 @@ function recCard(r,i){
       ${priceLine(p)}
       <ul>${r.why.slice(0,3).map(w=>`<li>${esc(w)}</li>`).join("")}</ul>
       ${r.caution?`<p class="caution">⚠ ${esc(r.caution)}</p>`:""}
-      <div class="acts">${top?`<a class="btn primary" href="${storeUrl(p)}" target="_blank" rel="noopener">네이버 스토어에서 구매</a>`:""}<button class="btn ghost${top?"":" sm"}" type="button" data-open="${p.id}">${top?"자세히 보기":"원료·용량별 가격 보기"}</button></div>
+      <div class="acts">${top?buyBtn(p,"네이버 스토어에서 구매"):""}<button class="btn ghost${top?"":" sm"}" type="button" data-open="${p.id}">${top?"자세히 보기":"원료·용량별 가격 보기"}</button></div>
       ${top?`<button class="tofeed" type="button" data-tofeed><span>하루에 얼마나 주면 될까요?</span><b>급여량 계산하기 ↓</b></button>`:""}
     </div>
   </article>`;
@@ -361,9 +367,9 @@ function vResult(){
   if(recs.length) h += vSave(); // 추천 카드 바로 아래에 둬서 놓치지 않게 해요
   if(recs.length>1) h += compareTable(recs);
   if(out.length) h += `<p class="note">피해야 할 재료(${ans.allergies.map(allergenName).join("·")})가 주 원료인 제품 ${out.length}가지는 추천에서 뺐어요.</p>`;
-  if(recs.length) h += `<section class="cta"><h3>마음에 드는 사료를 찾았나요?</h3><p class="small">1순위 추천 <b>${esc(BRANDS[recs[0].p.b].name+" "+recs[0].p.n)}</b>, 네이버 스토어에서 바로 살 수 있어요. 다른 추천 사료도 카드를 눌러 구매 버튼을 찾을 수 있어요.</p>
-      <div class="row"><a class="btn primary" href="${storeUrl(recs[0].p)}" target="_blank" rel="noopener">네이버 스토어에서 구매하기</a><button class="btn ghost" type="button" data-share>결과 링크 복사</button></div></section>`;
-  h += `<p class="note">추천은 참고용이에요. 사료는 10일쯤에 걸쳐 천천히 바꾸고, 알러지나 건강 고민은 수의사 선생님과 먼저 상담해 주세요. 가격은 스마트스토어 기준(2026-10-30)이라 바뀔 수 있어요.</p>
+  if(recs.length) h += `<section class="cta"><h3>마음에 드는 사료를 찾았나요?</h3><p class="small">1순위 추천 <b>${esc(BRANDS[recs[0].p.b].name+" "+recs[0].p.n)}</b>, ${storeUrl(recs[0].p)?"네이버 스토어에서 바로 살 수 있어요":"FILIN 스토어에 곧 올라와요"}. 다른 추천 사료도 카드를 눌러 구매 버튼을 찾을 수 있어요.</p>
+      <div class="row">${buyBtn(recs[0].p,"네이버 스토어에서 구매하기")}<button class="btn ghost" type="button" data-share>결과 링크 복사</button></div></section>`;
+  h += `<p class="note">추천은 참고용이에요. 사료는 10일쯤에 걸쳐 천천히 바꾸고, 알러지나 건강 고민은 수의사 선생님과 먼저 상담해 주세요. 가격은 FILIN 스마트스토어 기준(2026-12-24)이라 바뀔 수 있어요.</p>
     <button class="btn ghost block" type="button" data-restart>처음부터 다시</button>`;
   return h;
 }
@@ -583,7 +589,7 @@ function openProduct(id){
       ${p.also&&Object.keys(p.also).length?`<dt>함께 든 원료</dt><dd>${Object.entries(p.also).map(([k,v])=>`${allergenName(k)} (${esc(v)})`).join(", ")}</dd>`:""}
       <dt>열량</dt><dd>${p.kcal?`${p.kcal.toLocaleString("ko-KR")} kcal/kg`:"표기 준비 중"}</dd>
     </dl>
-    <a class="btn primary block" href="${storeUrl(p)}" target="_blank" rel="noopener">네이버 스토어에서 구매하기</a>
+    ${buyBtn(p,"네이버 스토어에서 구매하기"," block")}
     <button class="btn ghost block" type="button" data-tofeed>하루 급여량 계산하기</button>`;
   $("#sheetBg").hidden=false; document.body.style.overflow="hidden"; $("#sheet").scrollTop=0;
   $("#sheet [data-close]").focus();
