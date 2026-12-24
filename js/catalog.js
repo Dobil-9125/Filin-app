@@ -16,12 +16,12 @@ const P = [
  {id:"tow-pacific-stream-puppy",b:"tow",n:"훈제연어 & 고구마 퍼피",sp:"dog",st:["puppy"],prot:"fish",pl:"연어 · 청어",gf:1,ltd:0,also:{chicken:"천연 향미제(닭)"},kcal:3661,sizes:[2,5.6,12.2],pt:"성장기 강아지를 위한 그레인프리 레시피예요.",tags:["fish"]},
  {id:"tow-prey-trout-dog",b:"tow",n:"PREY 송어",sp:"dog",st:["adult","senior"],prot:"fish",pl:"송어",gf:1,ltd:0,also:{chicken:"닭 분말"},kcal:3592,sizes:[3.63,11.34],pt:"송어가 주 단백질인 제한 원료 레시피예요. 닭 분말과 연어 오일도 들어 있어요.",tags:["fish","novel"]},
  {id:"tow-prey-turkey-dog",b:"tow",n:"PREY 칠면조",sp:"dog",st:["adult","senior"],prot:"turkey",pl:"칠면조",gf:1,ltd:0,also:{chicken:"닭 분말",fish:"연어오일"},kcal:3670,sizes:[3.63,11.34],pt:"칠면조가 주 단백질인 제한 원료 레시피예요. 닭 분말과 연어오일도 들어 있어요.",tags:[]},
- {id:"tow-canyon-river-cat",b:"tow",n:"송어 & 훈제연어 (고양이)",sp:"cat",st:["kitten","adult","senior"],prot:"fish",pl:"송어 · 연어",gf:1,ltd:0,also:{chicken:"천연 향미제(닭)"},hot:1,kcal:3741,sizes:[1.36,2,4.5,6.6],pt:"생선파 고양이를 위한 그레인프리 레시피(캐니언 리버)예요.",tags:["picky","fish"]},
+ {id:"tow-canyon-river-cat",b:"tow",n:"송어 & 훈제연어 (고양이)",sp:"cat",st:["kitten","adult","senior"],prot:"fish",pl:"송어 · 연어",gf:1,ltd:0,also:{chicken:"천연 향미제(닭)"},hot:1,kcal:3741,sizes:[1.36,2,4.5],pt:"생선파 고양이를 위한 그레인프리 레시피(캐니언 리버)예요.",tags:["picky","fish"]},
  {id:"tow-prey-turkey-cat",b:"tow",n:"PREY 칠면조 (고양이)",sp:"cat",st:["kitten","adult","senior"],prot:"turkey",pl:"칠면조",gf:1,ltd:0,also:{chicken:"닭 분말",fish:"연어오일"},kcal:3689,sizes:[2.72],pt:"칠면조가 주 단백질인 고양이용 제한 원료 레시피예요. 닭 분말도 들어 있어요.",tags:[]},
- {id:"pv-dog-salmon-peas",b:"pv",n:"연어 & 완두",sp:"dog",st:["puppy","adult","senior"],prot:"fish",pl:"연어",gf:1,ltd:1,also:{},kcal:3945,sizes:[1.81,5.44,11.3],pt:"동물성 원료가 연어 하나인 그레인프리 전연령 레시피예요.",tags:["fish"]},
- {id:"pv-dog-pork-blueberry",b:"pv",n:"포크 & 블루베리",sp:"dog",st:["puppy","adult","senior"],prot:"pork",pl:"돼지고기",gf:1,ltd:0,also:{fish:"연어오일"},kcal:3848,sizes:[1.81,5.44,11.3],pt:"닭·소 말고 다른 단백질을 찾을 때 고르는 그레인프리 전연령 레시피예요.",tags:["novel"]},
- {id:"pv-dog-turkey-sweetpotato",b:"pv",n:"칠면조 & 고구마",sp:"dog",st:["puppy","adult","senior"],prot:"turkey",pl:"칠면조",gf:1,ltd:0,also:{fish:"연어유"},kcal:3869,sizes:[1.81,5.44,11.3],pt:"칠면조고기와 고구마로 만든 그레인프리 전연령 레시피예요.",tags:[]},
- {id:"pv-dog-chicken-brownrice",b:"pv",n:"치킨 & 현미",sp:"dog",st:["puppy","adult","senior"],prot:"chicken",pl:"닭고기",gf:0,ltd:0,also:{fish:"연어오일"},kcal:3786,sizes:[1.81,5.44,11.3],pt:"현미·귀리·보리를 담은 전연령 레시피예요.",tags:[]},
+ {id:"pv-dog-salmon-peas",b:"pv",n:"연어 & 완두",sp:"dog",st:["puppy","adult","senior"],prot:"fish",pl:"연어",gf:1,ltd:1,also:{},kcal:3945,sizes:[1.81,5.44,11.34],pt:"동물성 원료가 연어 하나인 그레인프리 전연령 레시피예요.",tags:["fish"]},
+ {id:"pv-dog-pork-blueberry",b:"pv",n:"포크 & 블루베리",sp:"dog",st:["puppy","adult","senior"],prot:"pork",pl:"돼지고기",gf:1,ltd:0,also:{fish:"연어오일"},kcal:3848,sizes:[1.81,5.44,11.34],pt:"닭·소 말고 다른 단백질을 찾을 때 고르는 그레인프리 전연령 레시피예요.",tags:["novel"]},
+ {id:"pv-dog-turkey-sweetpotato",b:"pv",n:"칠면조 & 고구마",sp:"dog",st:["puppy","adult","senior"],prot:"turkey",pl:"칠면조",gf:1,ltd:0,also:{fish:"연어유"},kcal:3869,sizes:[1.81,5.44,11.34],pt:"칠면조고기와 고구마로 만든 그레인프리 전연령 레시피예요.",tags:[]},
+ {id:"pv-dog-chicken-brownrice",b:"pv",n:"치킨 & 현미",sp:"dog",st:["puppy","adult","senior"],prot:"chicken",pl:"닭고기",gf:0,ltd:0,also:{fish:"연어오일"},kcal:3786,sizes:[1.81,5.44,11.34],pt:"현미·귀리·보리를 담은 전연령 레시피예요.",tags:[]},
  {id:"pv-cat-salmon-peas",b:"pv",n:"캣 연어 & 완두",sp:"cat",st:["adult","senior"],prot:"fish",pl:"연어",gf:1,ltd:1,also:{},kcal:4084,sizes:[1.81,5.44],pt:"예민한 고양이를 위한 그레인프리 단일 단백질이에요.",tags:["fish"]},
  {id:"pv-cat-chicken-peas",b:"pv",n:"캣 치킨 & 완두",sp:"cat",st:["kitten","adult","senior"],prot:"chicken",pl:"닭고기",gf:1,ltd:1,also:{},hot:1,kcal:3992,sizes:[1.81,5.44],pt:"고양이용 그레인프리. 필린에서 많이 찾는 고양이 사료예요.",tags:["picky"]},
  {id:"ns-choice-chicken-barley",b:"ch",n:"치킨 & 보리",sp:"dog",st:["adult"],prot:"chicken",pl:"닭고기",gf:0,ltd:0,also:{turkey:"천연 향미제(칠면조)"},kcal:3474,sizes:[2.27,18.14],pt:"닭고기 분말과 보리·수수로 만든 기본 데일리 사료예요. 글루코사민·콘드로이틴이 들어 있어요.",tags:[]},
@@ -35,7 +35,7 @@ const P = [
  {id:"ns-cat-kitten-country",b:"ns",n:"캣 & 키튼 컨트리 셀렉트",sp:"cat",st:["kitten","adult"],prot:"chicken",pl:"닭고기 · 오리",gf:1,ltd:0,also:{turkey:"칠면조 분말",fish:"천연 향미제(어류)·연어유"},kcal:4165,sizes:[1.81,5.44],pt:"키튼부터 성묘까지 먹일 수 있는 그레인프리 레시피예요. 조단백 36%예요.",tags:[]},
  {id:"bellfor-naturgut-coldpressed",b:"bf",n:"네이처굿 슈마우스 콜드프레스",sp:"dog",st:["adult","senior"],prot:"insect",pl:"곤충 (건조 곤충 23%)",gf:1,ltd:0,also:{chicken:"가금류 지방(종류 표기 없음)",fish:"연어 오일"},kcal:3538,sizes:[4],pt:"저온압착으로 만든 8mm 원통형 알갱이예요. 콘드로이틴·글루코사민이 들어 있어요.",tags:["novel"]},
  {id:"bellfor-landgut",b:"bf",n:"란트굿 슈마우스 라지바이트",sp:"dog",st:["adult","senior"],prot:"insect",pl:"곤충 (건조 곤충 26%)",gf:1,ltd:0,also:{chicken:"닭고기 지방",fish:"연어 오일"},large:1,kcal:3395,sizes:[7.5],pt:"16.5mm 큰 알갱이로 만든 곤충 단백질 사료예요.",tags:["novel","large"]},
- {id:"bellfor-landgut-mini",b:"bf",n:"란트굿 슈마우스 미니",sp:"dog",st:["adult","senior"],prot:"insect",pl:"곤충 (동애등에)",gf:1,ltd:0,also:{chicken:"닭고기지방",fish:"연어오일"},small:1,kcal:3450,sizes:[1.2,2.5,7.5],pt:"하이포알러지 눈물사료로 알려진 8mm 작은 알갱이예요. 조단백 28%, 조지방 18%예요.",tags:["novel","small"]}
+ {id:"bellfor-landgut-mini",b:"bf",n:"란트굿 슈마우스 미니",sp:"dog",st:["adult","senior"],prot:"insect",pl:"곤충 (동애등에)",gf:1,ltd:0,also:{chicken:"닭고기지방",fish:"연어오일"},small:1,kcal:3450,sizes:[2.5,7.5],pt:"하이포알러지 눈물사료로 알려진 8mm 작은 알갱이예요. 조단백 28%, 조지방 18%예요.",tags:["novel","small"]}
 ];
 const byId = Object.fromEntries(P.map(p=>[p.id,p]));
 
@@ -62,10 +62,10 @@ const STORE_URL = {
   "tow-prey-trout-dog":{3.63:"13971760447",11.34:"13971760448"},
   "tow-prey-turkey-dog":{3.63:"13971839321",11.34:"13971839322"},
   "tow-prey-turkey-cat":{2.72:"13971737130"},
-  "pv-dog-chicken-brownrice":{1.81:"13968995035",5.44:"13968995036",11.3:"13968995037"},
-  "pv-dog-pork-blueberry":{1.81:"13969041738",5.44:"13969041739",11.3:"13969041740"},
-  "pv-dog-salmon-peas":{1.81:"13968937897",5.44:"13968937898",11.3:"13968937899"},
-  "pv-dog-turkey-sweetpotato":{1.81:"13969025186",5.44:"13969025187",11.3:"13969025189"},
+  "pv-dog-chicken-brownrice":{1.81:"13968995035",5.44:"13968995036",11.34:"13968995037"},
+  "pv-dog-pork-blueberry":{1.81:"13969041738",5.44:"13969041739",11.34:"13969041740"},
+  "pv-dog-salmon-peas":{1.81:"13968937897",5.44:"13968937898",11.34:"13968937899"},
+  "pv-dog-turkey-sweetpotato":{1.81:"13969025186",5.44:"13969025187",11.34:"13969025189"},
   "pv-cat-salmon-peas":{1.81:"13973323900",5.44:"13973323901"},
   "pv-cat-chicken-peas":{1.81:"13971866418",5.44:"13971866419"}
 };
@@ -89,12 +89,12 @@ const PRICE = {
  "tow-pacific-stream-puppy":{2:[30000],5.6:[69000],12.2:[119000]},
  "tow-prey-trout-dog":{3.63:[53000],11.34:[139000]},
  "tow-prey-turkey-dog":{3.63:[53000],11.34:[139000]},
- "tow-canyon-river-cat":{1.36:[24000],2:[31000],4.5:[63000],6.6:[88000]},
+ "tow-canyon-river-cat":{1.36:[24000],2:[31000],4.5:[63000]},
  "tow-prey-turkey-cat":{2.72:[40000]},
- "pv-dog-salmon-peas":{1.81:[25000],5.44:[65000],11.3:[119000]},
- "pv-dog-pork-blueberry":{1.81:[27000],5.44:[65000],11.3:[129000]},
- "pv-dog-turkey-sweetpotato":{1.81:[23000],5.44:[59000],11.3:[109000]},
- "pv-dog-chicken-brownrice":{1.81:[23000],5.44:[59000],11.3:[105000]},
+ "pv-dog-salmon-peas":{1.81:[25000],5.44:[65000],11.34:[119000]},
+ "pv-dog-pork-blueberry":{1.81:[27000],5.44:[65000],11.34:[129000]},
+ "pv-dog-turkey-sweetpotato":{1.81:[23000],5.44:[59000],11.34:[109000]},
+ "pv-dog-chicken-brownrice":{1.81:[23000],5.44:[59000],11.34:[105000]},
  "pv-cat-salmon-peas":{1.81:[24000],5.44:[63000]},
  "pv-cat-chicken-peas":{1.81:[22000],5.44:[53000]},
  "ns-choice-chicken-barley":{2.27:[25000],18.14:[129000]},
@@ -108,9 +108,9 @@ const PRICE = {
  "ns-cat-kitten-country":{1.81:[23000],5.44:[63000]},
  "bellfor-naturgut-coldpressed":{4:[68000]},
  "bellfor-landgut":{7.5:[145000]},
- "bellfor-landgut-mini":{1.2:[29900],2.5:[55000],7.5:[145000]}
+ "bellfor-landgut-mini":{2.5:[55000],7.5:[145000]}
 };
-const SOLDOUT = {"tow-canyon-river-cat":[6.6],"bellfor-landgut-mini":[1.2]}; // FILIN 스토어에서 살 수 없는 용량(품절·미등록)
+const SOLDOUT = {}; // 스토어에서 일시품절인 용량 {id:[용량]}. 스토어에 아예 없는 용량은 sizes·PRICE에서 뺌
 const won = n=> n.toLocaleString("ko-KR")+"원";
 const priceOf = (p,size)=> (PRICE[p.id]||{})[size] || null;
 const soldOut = (p,size)=> (SOLDOUT[p.id]||[]).includes(size);
