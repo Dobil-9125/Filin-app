@@ -943,7 +943,7 @@ function orderCard(o){
 }
 function placeOrder(id){
   // 1단계: 결제는 FILIN 스마트스토어에서 해요. 스토어 주문을 앱 주문내역에 띄우는 건 네이버 커머스 API 연동 뒤에 해요.
-  window.open(storeUrl(byId[id])||STORE, "_blank", "noopener");
+  window.open(storeUrl(byId[id], buy.size)||STORE, "_blank", "noopener");
   toast(`스마트스토어에서 ${szText(buy.size)}을 골라 결제해 주세요.`);
 }
 

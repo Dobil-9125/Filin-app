@@ -278,12 +278,36 @@ const P = [
 const byId = Object.fromEntries(P.map(p=>[p.id,p]));
 
 /* ---------- 구매 링크 (FILIN 스마트스토어) ----------
-   상품 주소(smartstore.naver.com/filin/products/숫자)를 STORE_URL에 넣어 주세요. 없으면 스토어 안 검색 결과로 보내요.
+   상품 번호(smartstore.naver.com/filin/products/숫자)를 용량별로 STORE_URL에 넣어 주세요. 없으면 스토어 안 검색 결과로 보내요.
    NOT_IN_STORE에 있는 제품은 FILIN 스토어에 아직 없어서 구매 버튼 대신 '스토어 준비 중'이 보여요. */
 const STORE = "https://smartstore.naver.com/filin";
+// 용량별 상품 번호 (2026-12-24 어사이드 확인, 51개)
 const STORE_URL = {
+  "ns-gf-chicken-peas":{1.81:"13973352006",5.44:"13973352007",11.79:"13973352008"},
+  "ns-gf-senior":{1.81:"13973371325",5.44:"13973371326",11.79:"13973371327"},
+  "ns-choice-chicken-barley":{2.27:"13968717499",18.14:"13968717500"},
+  "ns-choice-puppy":{2.27:"13973620586"},
+  "ns-choice-turkey-barley":{18.14:"13968874231"},
+  "ns-choice-whitefish-rice":{2.27:"13968784324",18.14:"13968784325"},
+  "ns-choice-large-breed":{18.14:"13968892983"},
+  "ns-choice-performance":{18.14:"13968918323"},
+  "ns-cat-kitten-country":{1.81:"13973397249",5.44:"13973397250"},
+  "bellfor-landgut":{7.5:"13971111443"},
+  "bellfor-landgut-mini":{2.5:"13969086833",7.5:"13969086834"},
+  "tow-pacific-stream-puppy":{2:"13971224286",5.6:"13971224287",12.2:"13971224289"},
+  "tow-canyon-river-cat":{1.36:"13971405756",2:"13971405757",4.5:"13971405758"},
+  "tow-pacific-stream-dog":{2:"13934559868",4.5:"13934559869",5.6:"13934559870",12.2:"13934559871",18.14:"13934559872"},
+  "tow-prey-trout-dog":{3.63:"13971760447",11.34:"13971760448"},
+  "tow-prey-turkey-dog":{3.63:"13971839321",11.34:"13971839322"},
+  "tow-prey-turkey-cat":{2.72:"13971737130"},
+  "pv-dog-chicken-brownrice":{1.81:"13968995035",5.44:"13968995036",11.3:"13968995037"},
+  "pv-dog-pork-blueberry":{1.81:"13969041738",5.44:"13969041739",11.3:"13969041740"},
+  "pv-dog-salmon-peas":{1.81:"13968937897",5.44:"13968937898",11.3:"13968937899"},
+  "pv-dog-turkey-sweetpotato":{1.81:"13969025186",5.44:"13969025187",11.3:"13969025189"},
+  "pv-cat-salmon-peas":{1.81:"13973323900",5.44:"13973323901"},
+  "pv-cat-chicken-peas":{1.81:"13971866418",5.44:"13971866419"}
 };
-const NOT_IN_STORE = ["ns-choice-puppy","bellfor-naturgut-coldpressed"]; // 2026-12-24 기준 FILIN 스토어 미등록
+const NOT_IN_STORE = ["bellfor-naturgut-coldpressed"]; // 2026-12-24 기준 FILIN 스토어 미등록
 const STORE_Q = {
   "tow-pacific-stream-dog":"토우 성견 훈제연어", "tow-pacific-stream-puppy":"토우 강아지사료 훈제연어", "tow-prey-trout-dog":"토우 프레이 송어",
   "tow-prey-turkey-dog":"토우 프레이 강아지사료 칠면조", "tow-canyon-river-cat":"토우 고양이사료 송어", "tow-prey-turkey-cat":"토우 프레이 고양이사료",
@@ -294,7 +318,9 @@ const STORE_Q = {
   "ns-gf-chicken-peas":"뉴트리소스 그레인프리 치킨", "ns-cat-kitten-country":"뉴트리소스 키튼",
   "bellfor-landgut":"벨포아 란트굿", "bellfor-landgut-mini":"벨포아 란트굿 미니"
 };
-const storeUrl = p=> NOT_IN_STORE.includes(p.id) ? null : (STORE_URL[p.id] || `${STORE}/search?q=${encodeURIComponent(STORE_Q[p.id]||BRANDS[p.b].name)}`);
+// size를 주면 그 용량 상품으로, 없으면 가장 작은 용량 상품으로 보내요(그룹상품이라 스토어에서 용량을 바꿀 수 있어요)
+const storeUrl = (p,size)=> { if(NOT_IN_STORE.includes(p.id)) return null; const m=STORE_URL[p.id]; const n=m&&(m[size]||m[Math.min(...Object.keys(m))]);
+  return n ? `${STORE}/products/${n}` : `${STORE}/search?q=${encodeURIComponent(STORE_Q[p.id]||BRANDS[p.b].name)}`; };
 // 용량별 가격 [판매가, 정가(할인 전, 없으면 생략)] · FILIN 스마트스토어 판매가 = 개밥왕 정가 (2026-12-24)
 const PRICE = {
  "tow-pacific-stream-dog":{2:[30000],4.5:[63000],5.6:[75000],12.2:[129000],18.14:[169000]},
