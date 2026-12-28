@@ -17,7 +17,8 @@ NAVY, PINK_SOFT = (25, 47, 83), (253, 234, 240)  # 필린 공식 색 #192F53 · 
 
 
 def load(name, h):
-    im = Image.open(os.path.join(IMG, name)).convert("RGBA")
+    # 캐릭터 원본은 img/dm/src/ 에 둬요 (img/ 바로 아래 그림은 앱 한 파일 버전에 모두 들어가서)
+    im = Image.open(os.path.join(OUT, "src", name)).convert("RGBA")
     return im.resize((round(im.width * h / im.height), h), Image.LANCZOS)
 
 
