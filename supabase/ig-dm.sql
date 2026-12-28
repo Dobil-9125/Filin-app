@@ -82,3 +82,30 @@ select false, '산타 프롬프트', 'filin.official', array['산타'], true,
   E'아직 팔로우가 안 되어 있어요. @filin.official 팔로우 후 다시 "받기"라고 답장해 주시면 링크를 보내 드릴게요!',
   'DM으로 보내 드렸어요 🎅'
 where not exists (select 1 from public.ig_dm_rules where name = '산타 프롬프트');
+
+-- 6) 사료 추천 DM과 추첨 응모용 칸 (2026-12-28). 이미 만든 표에도 더해져요.
+alter table public.ig_dm_rules add column if not exists flow text not null default '';      -- 'recommend' 면 버튼 세 번(강아지/고양이 → 나이 → 고민)으로 사료 추천
+alter table public.ig_dm_rules add column if not exists rec_brand text not null default ''; -- 추천할 브랜드. 비우면 FILIN 전체, 'tow' 면 토우만
+alter table public.ig_dm_rules add column if not exists min_tags int not null default 0;    -- 댓글에 친구 @태그가 이만큼 있어야 DM (추첨 응모용)
+alter table public.ig_dm_log add column if not exists answers text;                         -- 추천 질문에 고른 답 (예: dog|adult|tear)
+-- status 에 quiz(추천 질문 중)가 더해져요. 추천이 끝나면 done.
+
+-- 예시 규칙 3개. 모두 꺼 둔 상태(active=false)로 넣어요. 켤 때 Table Editor 에서 active 를 true 로.
+-- 토우 계정: 토우 상품만 추천 / FILIN 계정: 전체 상품 추천 (기본값, rec_brand 로 바꿀 수 있어요)
+insert into public.ig_dm_rules (active, name, account, keywords, flow, rec_brand, first_message, public_reply)
+select false, '사료 추천 (토우)', 'tasteofthewild.kr', array['추천'], 'recommend', 'tow',
+  E'안녕하세요, 토우예요 🐾\n우리 아이에게 맞는 토우 사료를 30초 만에 골라 드릴게요. 어떤 아이인가요?', 'DM으로 보내 드렸어요 💌'
+where not exists (select 1 from public.ig_dm_rules where name = '사료 추천 (토우)');
+insert into public.ig_dm_rules (active, name, account, keywords, flow, rec_brand, first_message, public_reply)
+select false, '사료 추천 (FILIN)', 'filin.official', array['추천'], 'recommend', '',
+  E'안녕하세요, FILIN 세리예요 🐾\n우리 아이에게 맞는 사료를 30초 만에 골라 드릴게요. 어떤 아이인가요?', 'DM으로 보내 드렸어요 💌'
+where not exists (select 1 from public.ig_dm_rules where name = '사료 추천 (FILIN)');
+-- 추첨 응모: 친구 2명 태그 댓글 → [응모 확인] 버튼 → 팔로우 확인되면 응모 확정(status=done).
+-- ⚠️ 켜기 전에 media_id 에 추첨 게시물 번호를 꼭 넣으세요. 비워 두면 모든 게시물의 태그 댓글에 DM이 가요.
+insert into public.ig_dm_rules (active, name, account, keywords, require_follow, min_tags, button_label, first_message, link_message, not_following_message, public_reply)
+select false, '추첨 응모 (예시)', 'filin.official', array['@'], true, 2, '응모 확인',
+  E'응모해 주셔서 고마워요! 🎁\n아래 [응모 확인] 버튼을 누르면 응모가 확정돼요.',
+  E'응모 완료! 🎉\n당첨 발표는 0월 0일, 이 게시물과 스토리에서 해요. 당첨되시면 저희에게 DM 주세요.',
+  E'아직 팔로우가 안 되어 있어요. @filin.official 팔로우 후 [응모 확인]을 다시 눌러 주세요!',
+  'DM 확인해 주세요 🎁'
+where not exists (select 1 from public.ig_dm_rules where name = '추첨 응모 (예시)');

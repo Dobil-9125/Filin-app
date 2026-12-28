@@ -169,6 +169,8 @@ function recommend(pt){
     const pts=cn.filter(c=>POINT[c] && ptBrands(c).includes(p.b));
     if(pts.length){s+=4*pts.length; why.unshift(...pts.map(c=>ptLine(c,p.b)));}
     if(cn.includes("stool") && p.b==="pv"){s+=2; why.push("퓨어비타도 Good 4 Life 설계 (뉴트리소스와 같은 제조사)");}
+    // 초이스(기본 데일리)엔 시니어 레시피가 없어서, 고민 없는 노견·노묘는 뉴트리소스 시니어를 먼저 보여 줘요
+    if(cn.includes("daily") && st==="senior" && p.b==="ns" && p.st.includes("senior")){s+=4; why.unshift("특별한 고민이 없는 7살 이상이라면 뉴트리소스 시니어 · 노견을 위한 데일리 레시피");}
     if(p.hot){s+=1.5; why.push("필린에서 많이 찾는 제품");}
     return {p,s,why,caution};
   }).filter(r=>r && r.s>0).sort((a,b)=>b.s-a.s).slice(0,3);
