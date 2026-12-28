@@ -31,3 +31,18 @@
 3. Edge Functions → Secrets 에 `META_APP_SECRET`(앱 설정 → 기본 설정의 앱 시크릿), `IG_VERIFY_TOKEN` 을 넣어요.
 4. Table Editor → `ig_dm_accounts` 에 계정마다 `name`(예: 토우)과 `access_token` 을 넣어요.
 5. 메타 개발자 앱의 웹훅 주소: `https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/ig-dm`, 구독 필드 `comments`, `messages`, `mentions`(우리 계정 멘션 모으기, `ig-watch` 참고).
+
+## 사료 추천 DM (2026-12-28)
+
+- 규칙의 `flow` 를 `recommend` 로 두면, 키워드 댓글에 첫 DM(`first_message`)과 [강아지][고양이] 버튼을 보내고 → 나이 → 고민 버튼을 차례로 물어 1순위 사료를 FILIN 스토어 링크와 맞춤추천 결과 링크로 보내요.
+- `rec_brand` 를 `tow` 로 두면 토우 상품 안에서만 골라요(토우 계정용). 비우면 FILIN 전체 상품.
+- 답은 맞춤추천 웹과 같은 규칙(`js/catalog.js`)으로 미리 계산한 표(`index.ts` 안 RECS)에서 꺼내요. **catalog.js 를 고치면 `node tools/dm_recs.js` 를 실행하고 ig-dm 을 다시 배포하세요.**
+- PC 인스타에는 버튼이 안 보여서 "강아지", "3살", "눈물"처럼 글자로 답해도 알아들어요. 못 알아들으면 지금 질문을 버튼과 함께 다시 보내요.
+- 고른 답은 `ig_dm_log.answers`(예: `dog|adult|tear`)에 남아요. 같은 사람은 같은 규칙으로 한 번만 받아요.
+
+## 댓글 추첨
+
+- 응모 규칙: `keywords` = `@`, `min_tags` = 2(친구 태그 수), `require_follow` 켬, `button_label` = 응모 확인, **`media_id` 에 추첨 게시물 번호 필수**. 태그가 모자란 댓글엔 DM을 보내지 않아요.
+- 버튼을 눌러 팔로우가 확인되면 `status = done` = 응모 확정.
+- 마감 뒤 `supabase/ig-draw.sql` 의 `select * from public.ig_draw(규칙번호, 인원);` 으로 뽑아요. 한 번 뽑으면 결과가 고정돼요.
+- 메타 규칙상 마지막 DM 뒤 24시간이 지나면 우리가 먼저 DM을 못 보내요. 당첨 발표는 게시물·스토리로 하고 당첨자가 DM을 보내게 하세요.

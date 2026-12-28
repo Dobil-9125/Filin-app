@@ -31,6 +31,9 @@ type Rule = {
   id: number; account: string | null; keywords: string[]; media_id: string | null; require_follow: boolean;
   first_message: string; link_message: string; not_following_message: string; public_reply: string;
   button_label?: string | null;
+  flow?: string | null;       // 'recommend' 이면 버튼 세 번으로 사료를 추천해요
+  rec_brand?: string | null;  // 추천할 브랜드 (비우면 FILIN 전체, 'tow' 면 토우만)
+  min_tags?: number | null;   // 댓글에 친구 @태그가 이만큼 있어야 DM을 보내요 (추첨 응모용)
 };
 
 // 버튼(빠른 답장)이 있으면 DM 아래에 달아요. 받는 사람이 누르면 그 글자로 답장한 것과 같아요.
@@ -50,6 +53,143 @@ async function sendDm(igId: string, token: string, recipient: Record<string, str
     return await graph(`${igId}/messages`, token, { recipient, message: { text } });
   }
 }
+
+// 댓글에 보내는 첫 DM. 추천 흐름이면 강아지/고양이 버튼, 팔로우 확인이면 규칙의 버튼을 달아요
+async function firstDm(igId: string, token: string, commentId: string, rule: Rule) {
+  if (rule.flow === "recommend") return await sendQuiz(igId, token, { comment_id: commentId }, rule.first_message, quizStep([]));
+  return await sendDm(igId, token, { comment_id: commentId }, rule.first_message, rule.require_follow ? rule : { ...rule, button_label: null });
+}
+const statusAfterFirst = (rule: Rule) => rule.flow === "recommend" ? "quiz" : rule.require_follow ? "waiting_follow" : "sent";
+
+// ---------- 사료 추천 (버튼 세 번: 강아지/고양이 → 나이 → 고민) ----------
+// 답 표 RECS 는 맞춤추천 웹과 같은 규칙(js/catalog.js)으로 tools/dm_recs.js 가 만들어 아래에 넣어요.
+// 버튼이 안 보이는 PC 인스타를 위해 글자로 답해도(예: "강아지", "3살", "눈물") 알아들어요.
+type Opt = [value: string, label: string, words: string[]];
+const SPECIES: Opt[] = [["dog", "🐶 강아지", ["강아지", "개", "댕", "멍", "dog"]], ["cat", "🐱 고양이", ["고양이", "냥", "캣", "cat"]]];
+const AGES: Record<string, Opt[]> = {
+  dog: [["puppy", "1살 미만", ["1살미만", "아기", "퍼피", "새끼", "개월"]], ["adult", "1~6살", ["1~6", "성견"]], ["senior", "7살 이상", ["7살이상", "노견", "시니어"]]],
+  cat: [["kitten", "1살 미만", ["1살미만", "아기", "키튼", "새끼", "개월"]], ["adult", "1~9살", ["1~9", "성묘"]], ["senior", "10살 이상", ["10살이상", "노묘", "시니어"]]],
+};
+const WORRIES: Opt[] = [
+  ["picky", "입이 짧아요", ["입이짧", "입짧", "기호", "안먹", "편식"]], ["tear", "눈물 자국", ["눈물"]],
+  ["stool", "변 상태", ["변", "똥", "설사", "응가"]], ["allergy", "알러지 걱정", ["알러지", "알레르기", "가려"]],
+  ["daily", "특별히 없어요", ["없", "괜찮", "기본"]],
+];
+const spWord = (sp: string) => sp === "cat" ? "고양이" : "강아지";
+function quizStep(answers: string[]): { text: string; opts: Opt[] } {
+  if (!answers.length) return { text: "", opts: SPECIES };
+  if (answers.length === 1) return { text: `우리 ${spWord(answers[0])}는 몇 살이에요?`, opts: AGES[answers[0]] };
+  return { text: "밥 먹을 때 가장 신경 쓰이는 게 뭐예요?", opts: WORRIES };
+}
+// 글자로 답한 것을 버튼 값으로 바꿔요. "3살"처럼 숫자로 말하면 나이 칸에 맞춰요
+function readAnswer(text: string, answers: string[], opts: Opt[]): string | null {
+  const t = norm(text);
+  if (!t) return null;
+  if (answers.length === 1) {
+    if (t.includes("개월")) return opts[0][0];
+    const n = t.match(/(\d+)살/) ?? t.match(/^(\d+)$/);
+    if (n) { const age = Number(n[1]); return age < 1 ? opts[0][0] : age <= (answers[0] === "cat" ? 9 : 6) ? opts[1][0] : opts[2][0]; }
+  }
+  return opts.find((o) => o[2].some((w) => t.includes(norm(w))))?.[0] ?? null;
+}
+async function sendQuiz(igId: string, token: string, recipient: Record<string, string>, text: string, step: { opts: Opt[] }) {
+  return await graph(`${igId}/messages`, token, { recipient, message: { text,
+    quick_replies: step.opts.map(([v, label]) => ({ content_type: "text", title: label, payload: `REC:${v}` })) } });
+}
+// deno-lint-ignore no-explicit-any
+async function onQuiz(igId: string, token: string, sender: string, row: { id: number; answers: string | null }, rule: Rule, m: any) {
+  const answers = (row.answers ?? "").split("|").filter(Boolean);
+  const step = quizStep(answers);
+  const payload = String(m?.message?.quick_reply?.payload ?? "");
+  const val = payload.startsWith("REC:") ? payload.slice(4) : readAnswer(String(m?.message?.text ?? ""), answers, step.opts);
+  if (!val || !step.opts.some((o) => o[0] === val)) {
+    // 못 알아들었거나 예전 버튼을 눌렀으면 지금 질문을 다시 보여 줘요
+    await sendQuiz(igId, token, { id: sender }, `아래 버튼에서 골라 주세요 🙏\n${step.text || "어떤 아이인가요?"}`, step);
+    return;
+  }
+  answers.push(val);
+  if (answers.length < 3) {
+    await db.from("ig_dm_log").update({ answers: answers.join("|") }).eq("id", row.id);
+    const next = quizStep(answers);
+    await sendQuiz(igId, token, { id: sender }, next.text, next);
+    return;
+  }
+  const [sp, st, cn] = answers;
+  const r = RECS[`${rule.rec_brand?.trim() || "all"}|${sp}|${st}|${cn}`] ?? RECS[`all|${sp}|${st}|${cn}`];
+  if (!r) { console.error("no rec", answers.join("|")); return; }
+  const [name, why, url, link] = r;
+  const text = `우리 ${spWord(sp)}에게 맞는 사료는\n${name}\n\n${why}\n\n👉 FILIN 스토어에서 보기\n${url}\n\n비슷한 추천 3가지와 하루 급여량은 여기서 볼 수 있어요\n${link}`;
+  await graph(`${igId}/messages`, token, { recipient: { id: sender }, message: { text } });
+  await db.from("ig_dm_log").update({ answers: answers.join("|"), status: "done", done_at: new Date().toISOString() }).eq("id", row.id);
+}
+
+// RECS:BEGIN (tools/dm_recs.js 가 만들어요. 손으로 고치지 마세요) [상품, 이유, 스토어 주소, 맞춤추천 결과 주소]
+const RECS: Record<string, [string, string, string, string]> = {"all|dog|puppy|picky":["토우 훈제연어 & 고구마 퍼피","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971224286","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=dog&st=puppy"],
+  "all|dog|puppy|tear":["퓨어비타 연어 & 완두","눈물 고민엔 퓨어비타 · 동물성 단백질 하나 + 그레인프리라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13968937897","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=dog&st=puppy"],
+  "all|dog|puppy|stool":["퓨어비타 연어 & 완두","퍼피 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13968937897","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=dog&st=puppy"],
+  "all|dog|puppy|allergy":["퓨어비타 연어 & 완두","알러지 고민엔 퓨어비타 · 동물성 단백질이 하나라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13968937897","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=dog&st=puppy"],
+  "all|dog|puppy|daily":["초이스 퍼피","특별한 고민이 없다면 초이스 · 매일 먹기 좋은 기본 데일리 영양","https://smartstore.naver.com/filin/products/13973620586","https://dobil-9125.github.io/Filin-app/recommend.html#sp=dog&st=puppy"],
+  "all|dog|adult|picky":["토우 훈제연어 & 고구마","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13934559868","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=dog&st=adult"],
+  "all|dog|adult|tear":["퓨어비타 연어 & 완두","눈물 고민엔 퓨어비타 · 동물성 단백질 하나 + 그레인프리라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13968937897","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=dog&st=adult"],
+  "all|dog|adult|stool":["뉴트리소스 그레인프리 치킨 & 완두","변 고민엔 뉴트리소스 · 소화와 영양소 흡수를 고려한 Good 4 Life 설계","https://smartstore.naver.com/filin/products/13973352006","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=dog&st=adult"],
+  "all|dog|adult|allergy":["벨포아 란트굿 슈마우스 미니","알러지 고민엔 벨포아 · 닭·소 대신 곤충 단백질","https://smartstore.naver.com/filin/products/13969086833","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=dog&st=adult"],
+  "all|dog|adult|daily":["초이스 치킨 & 보리","특별한 고민이 없다면 초이스 · 매일 먹기 좋은 기본 데일리 영양","https://smartstore.naver.com/filin/products/13968717499","https://dobil-9125.github.io/Filin-app/recommend.html#sp=dog&st=adult"],
+  "all|dog|senior|picky":["토우 PREY 송어","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971760447","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=dog&st=senior"],
+  "all|dog|senior|tear":["퓨어비타 연어 & 완두","눈물 고민엔 퓨어비타 · 동물성 단백질 하나 + 그레인프리라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13968937897","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=dog&st=senior"],
+  "all|dog|senior|stool":["뉴트리소스 그레인프리 시니어 칠면조","변 고민엔 뉴트리소스 · 소화와 영양소 흡수를 고려한 Good 4 Life 설계","https://smartstore.naver.com/filin/products/13973371325","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=dog&st=senior"],
+  "all|dog|senior|allergy":["벨포아 란트굿 슈마우스 미니","알러지 고민엔 벨포아 · 닭·소 대신 곤충 단백질","https://smartstore.naver.com/filin/products/13969086833","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=dog&st=senior"],
+  "all|dog|senior|daily":["벨포아 란트굿 슈마우스 미니","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13969086833","https://dobil-9125.github.io/Filin-app/recommend.html#sp=dog&st=senior"],
+  "all|cat|kitten|picky":["토우 송어 & 훈제연어 (고양이)","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=cat&st=kitten"],
+  "all|cat|kitten|tear":["퓨어비타 캣 치킨 & 완두","눈물 고민엔 퓨어비타 · 동물성 단백질 하나 + 그레인프리라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13971866418","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=cat&st=kitten"],
+  "all|cat|kitten|stool":["뉴트리소스 캣 & 키튼 컨트리 셀렉트","변 고민엔 뉴트리소스 · 소화와 영양소 흡수를 고려한 Good 4 Life 설계","https://smartstore.naver.com/filin/products/13973397249","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=cat&st=kitten"],
+  "all|cat|kitten|allergy":["퓨어비타 캣 치킨 & 완두","알러지 고민엔 퓨어비타 · 동물성 단백질이 하나라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13971866418","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=cat&st=kitten"],
+  "all|cat|kitten|daily":["토우 송어 & 훈제연어 (고양이)","키튼 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#sp=cat&st=kitten"],
+  "all|cat|adult|picky":["토우 송어 & 훈제연어 (고양이)","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=cat&st=adult"],
+  "all|cat|adult|tear":["퓨어비타 캣 치킨 & 완두","눈물 고민엔 퓨어비타 · 동물성 단백질 하나 + 그레인프리라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13971866418","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=cat&st=adult"],
+  "all|cat|adult|stool":["뉴트리소스 캣 & 키튼 컨트리 셀렉트","변 고민엔 뉴트리소스 · 소화와 영양소 흡수를 고려한 Good 4 Life 설계","https://smartstore.naver.com/filin/products/13973397249","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=cat&st=adult"],
+  "all|cat|adult|allergy":["퓨어비타 캣 치킨 & 완두","알러지 고민엔 퓨어비타 · 동물성 단백질이 하나라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13971866418","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=cat&st=adult"],
+  "all|cat|adult|daily":["토우 송어 & 훈제연어 (고양이)","성묘 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#sp=cat&st=adult"],
+  "all|cat|senior|picky":["토우 송어 & 훈제연어 (고양이)","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=cat&st=senior"],
+  "all|cat|senior|tear":["퓨어비타 캣 치킨 & 완두","눈물 고민엔 퓨어비타 · 동물성 단백질 하나 + 그레인프리라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13971866418","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=cat&st=senior"],
+  "all|cat|senior|stool":["퓨어비타 캣 치킨 & 완두","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971866418","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=cat&st=senior"],
+  "all|cat|senior|allergy":["퓨어비타 캣 치킨 & 완두","알러지 고민엔 퓨어비타 · 동물성 단백질이 하나라 원재료표가 짧아요","https://smartstore.naver.com/filin/products/13971866418","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=cat&st=senior"],
+  "all|cat|senior|daily":["토우 송어 & 훈제연어 (고양이)","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#sp=cat&st=senior"],
+  "tow|dog|puppy|picky":["토우 훈제연어 & 고구마 퍼피","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971224286","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=dog&st=puppy"],
+  "tow|dog|puppy|tear":["토우 훈제연어 & 고구마 퍼피","퍼피 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971224286","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=dog&st=puppy"],
+  "tow|dog|puppy|stool":["토우 훈제연어 & 고구마 퍼피","퍼피 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971224286","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=dog&st=puppy"],
+  "tow|dog|puppy|allergy":["토우 훈제연어 & 고구마 퍼피","퍼피 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971224286","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=dog&st=puppy"],
+  "tow|dog|puppy|daily":["토우 훈제연어 & 고구마 퍼피","퍼피 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971224286","https://dobil-9125.github.io/Filin-app/recommend.html#sp=dog&st=puppy"],
+  "tow|dog|adult|picky":["토우 훈제연어 & 고구마","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13934559868","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=dog&st=adult"],
+  "tow|dog|adult|tear":["토우 훈제연어 & 고구마","성견 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13934559868","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=dog&st=adult"],
+  "tow|dog|adult|stool":["토우 훈제연어 & 고구마","성견 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13934559868","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=dog&st=adult"],
+  "tow|dog|adult|allergy":["토우 PREY 송어","성견 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971760447","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=dog&st=adult"],
+  "tow|dog|adult|daily":["토우 훈제연어 & 고구마","성견 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13934559868","https://dobil-9125.github.io/Filin-app/recommend.html#sp=dog&st=adult"],
+  "tow|dog|senior|picky":["토우 PREY 송어","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971760447","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=dog&st=senior"],
+  "tow|dog|senior|tear":["토우 PREY 송어","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971760447","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=dog&st=senior"],
+  "tow|dog|senior|stool":["토우 PREY 송어","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971760447","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=dog&st=senior"],
+  "tow|dog|senior|allergy":["토우 PREY 송어","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971760447","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=dog&st=senior"],
+  "tow|dog|senior|daily":["토우 PREY 송어","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971760447","https://dobil-9125.github.io/Filin-app/recommend.html#sp=dog&st=senior"],
+  "tow|cat|kitten|picky":["토우 송어 & 훈제연어 (고양이)","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=cat&st=kitten"],
+  "tow|cat|kitten|tear":["토우 송어 & 훈제연어 (고양이)","키튼 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=cat&st=kitten"],
+  "tow|cat|kitten|stool":["토우 송어 & 훈제연어 (고양이)","키튼 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=cat&st=kitten"],
+  "tow|cat|kitten|allergy":["토우 송어 & 훈제연어 (고양이)","키튼 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=cat&st=kitten"],
+  "tow|cat|kitten|daily":["토우 송어 & 훈제연어 (고양이)","키튼 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#sp=cat&st=kitten"],
+  "tow|cat|adult|picky":["토우 송어 & 훈제연어 (고양이)","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=cat&st=adult"],
+  "tow|cat|adult|tear":["토우 송어 & 훈제연어 (고양이)","성묘 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=cat&st=adult"],
+  "tow|cat|adult|stool":["토우 송어 & 훈제연어 (고양이)","성묘 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=cat&st=adult"],
+  "tow|cat|adult|allergy":["토우 송어 & 훈제연어 (고양이)","성묘 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=cat&st=adult"],
+  "tow|cat|adult|daily":["토우 송어 & 훈제연어 (고양이)","성묘 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#sp=cat&st=adult"],
+  "tow|cat|senior|picky":["토우 송어 & 훈제연어 (고양이)","기호성 고민엔 토우 · 야생 단백질과 훈제 향으로 입 짧은 아이들이 많이 찾는 브랜드","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=picky&sp=cat&st=senior"],
+  "tow|cat|senior|tear":["토우 송어 & 훈제연어 (고양이)","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=tear&sp=cat&st=senior"],
+  "tow|cat|senior|stool":["토우 송어 & 훈제연어 (고양이)","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=stool&sp=cat&st=senior"],
+  "tow|cat|senior|allergy":["토우 송어 & 훈제연어 (고양이)","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#cn=allergy&sp=cat&st=senior"],
+  "tow|cat|senior|daily":["토우 송어 & 훈제연어 (고양이)","시니어 단계에 맞는 레시피","https://smartstore.naver.com/filin/products/13971405756","https://dobil-9125.github.io/Filin-app/recommend.html#sp=cat&st=senior"]};
+// RECS:END
+
+// 댓글 속 서로 다른 @태그 수 (우리 계정·자기 자신은 빼요)
+const tagCount = (text: string, ours: string | null, self: string | null) =>
+  new Set((text.match(/@[\w.]+/g) ?? []).map((x) => x.slice(1).toLowerCase().replace(/\.+$/, ""))
+    .filter((x) => x && x !== ours?.toLowerCase() && x !== self?.toLowerCase())).size;
 
 // ---------- 계정과 토큰 ----------
 type Account = { id: number; access_token: string; ig_user_id: string | null; username: string | null; refreshed_at: string };
@@ -163,6 +303,8 @@ async function onComment(igId: string, v: any) {
     (!r.media_id || r.media_id === mediaId) && r.keywords.some((k) => k.trim() && t.includes(norm(k)))
   );
   if (!rule) return;
+  // 추첨 응모처럼 친구 태그가 조건이면, 모자란 댓글은 기록하지 않고 넘어가요 (태그를 더해 다시 달면 받아요)
+  if ((rule.min_tags ?? 0) > 0 && tagCount(text, acc.username, v?.from?.username ?? null) < (rule.min_tags ?? 0)) return;
 
   // 같은 사람이 같은 규칙으로 이미 받았으면(댓글을 여러 번 달아도) 다시 보내지 않아요
   const { data: before } = await db.from("ig_dm_log").select("id").eq("user_id", userId).eq("rule_id", rule.id)
@@ -172,14 +314,14 @@ async function onComment(igId: string, v: any) {
   // 같은 댓글에는 한 번만 (메타가 같은 알림을 두 번 보내도 안전하게)
   const { error: dup } = await db.from("ig_dm_log").insert({
     comment_id: commentId, media_id: mediaId, ig_account_id: igId, user_id: userId, username: v?.from?.username ?? null,
-    comment_text: text.slice(0, 500), rule_id: rule.id, status: rule.require_follow ? "waiting_follow" : "sent",
+    comment_text: text.slice(0, 500), rule_id: rule.id, status: statusAfterFirst(rule),
   });
   if (dup) return; // 이미 처리한 댓글
 
   try {
     const token = acc.access_token;
     // 댓글 단 사람에게 비공개 답장(DM). 인스타 규칙: 댓글 하나에 한 번, 댓글 뒤 7일 안
-    await sendDm(igId, token, { comment_id: commentId }, rule.first_message, rule.require_follow ? rule : { ...rule, button_label: null });
+    await firstDm(igId, token, commentId, rule);
     if (rule.public_reply.trim()) {
       await graph(`${commentId}/replies`, token, { message: rule.public_reply }).catch((e) => console.error("public reply", String(e)));
     }
@@ -214,8 +356,8 @@ async function retryDue() {
     const { data: rule } = await db.from("ig_dm_rules").select("*").eq("id", row.rule_id).maybeSingle();
     if (!acc || !rule) { await fail("계정이나 규칙을 찾지 못했어요"); continue; }
     try {
-      await sendDm(row.ig_account_id, acc.access_token, { comment_id: row.comment_id }, rule.first_message, rule.require_follow ? rule : { ...rule, button_label: null });
-      await db.from("ig_dm_log").update({ status: rule.require_follow ? "waiting_follow" : "sent", error: null, next_retry_at: null, attempts: row.attempts + 1 }).eq("id", row.id);
+      await firstDm(row.ig_account_id, acc.access_token, row.comment_id, rule);
+      await db.from("ig_dm_log").update({ status: statusAfterFirst(rule), error: null, next_retry_at: null, attempts: row.attempts + 1 }).eq("id", row.id);
       sent++;
     } catch (e) {
       const attempts = row.attempts + 1;
@@ -259,17 +401,18 @@ async function onMessage(igId: string, m: any) {
   profile ??= {};
 
   // 이 사람이 팔로우 확인을 기다리는 댓글 기록 찾기 (번호로, 안 맞으면 아이디로)
-  let { data: rows } = await db.from("ig_dm_log").select("id, rule_id").eq("user_id", sender)
-    .eq("ig_account_id", igId).eq("status", "waiting_follow").gte("created_at", since).order("created_at", { ascending: false }).limit(1);
+  let { data: rows } = await db.from("ig_dm_log").select("id, rule_id, status, answers").eq("user_id", sender)
+    .eq("ig_account_id", igId).in("status", ["waiting_follow", "quiz"]).gte("created_at", since).order("created_at", { ascending: false }).limit(1);
   if (!rows?.length && profile.username) {
-    ({ data: rows } = await db.from("ig_dm_log").select("id, rule_id").eq("username", profile.username)
-      .eq("ig_account_id", igId).eq("status", "waiting_follow").gte("created_at", since).order("created_at", { ascending: false }).limit(1));
+    ({ data: rows } = await db.from("ig_dm_log").select("id, rule_id, status, answers").eq("username", profile.username)
+      .eq("ig_account_id", igId).in("status", ["waiting_follow", "quiz"]).gte("created_at", since).order("created_at", { ascending: false }).limit(1));
   }
   const row = rows?.[0];
   if (!row?.rule_id) return; // 기다리는 게 없으면 일반 DM이니 그냥 둬요 (사람이 직접 답해요)
 
   const { data: rule } = await db.from("ig_dm_rules").select("*").eq("id", row.rule_id).maybeSingle();
   if (!rule) return;
+  if (row.status === "quiz") { await onQuiz(igId, token, sender, row, rule, m); return; }
 
   // 팔로우 여부를 끝내 확인하지 못하면 "팔로우 안 됨" 대신 잠시 뒤 다시 눌러 달라고 해요
   if (!checked) {
