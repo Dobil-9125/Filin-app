@@ -1,5 +1,5 @@
 import { assertEquals } from "jsr:@std/assert@1";
-import { toRow } from "./index.ts";
+import { toRow } from "./parse.ts";
 
 Deno.test("고객 메시지는 in, 상담원 답(echo)은 out, 나머지는 버림", () => {
   assertEquals(toRow({ event: "send", user: "u1", textContent: { text: "재고 있나요?" } }),

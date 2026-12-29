@@ -12,7 +12,7 @@
 
 1. SQL Editor 에서 `supabase/talk-inbox.sql` 실행.
 2. Edge Functions → Secrets 에 두 값 넣기(아무 긴 글자): `TALK_HOOK_KEY`, `TALK_VIEW_KEY`.
-3. Edge Functions → 새 함수 `talk-inbox` 에 `index.ts` 붙여 넣고 배포. **Verify JWT 끄기.**
+3. Edge Functions → 새 함수 `talk-inbox` 에 `index.ts` 와 `parse.ts` 를 넣고(또는 둘을 한 파일로 합쳐) 배포. **Verify JWT 끄기.**
 4. 스마트스토어센터에서 **쇼핑챗봇·AI FAQ를 쓰고 있으면 꺼야** 챗봇 API가 동작해요.
 5. 톡톡 파트너센터(partner.talk.naver.com) → FILIN 계정 → 개발자도구 → 챗봇API 설정 → 신청·약관 동의.
    - Webhook "이벤트 받을 URL": `https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/talk-inbox?k=<TALK_HOOK_KEY>` → 등록

@@ -12,9 +12,9 @@
 //   POST ?k=TALK_HOOK_KEY                       → 톡톡 웹훅 (이벤트 send·echo·open)
 //   GET  ?job=list&days=14 (헤더 x-view-key)     → 대화 목록 (최근 대화부터)
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
+import { cleanText, toRow } from "./parse.ts";
 
 const KEEP_DAYS = 30;   // 이보다 오래된 메시지는 지워요(개인정보 오래 안 남기기). 전체 기록은 파트너센터에 있어요
-const MAX_TEXT = 2000;
 
 const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
 const HOOK_KEY = Deno.env.get("TALK_HOOK_KEY") ?? "";
@@ -22,30 +22,6 @@ const VIEW_KEY = Deno.env.get("TALK_VIEW_KEY") ?? "";
 
 // deno-lint-ignore no-explicit-any
 type J = any;
-export type Row = { user_key: string; direction: "in" | "out"; kind: string; body: string };
-
-// 이모지 반쪽·NUL 이 남으면 DB가 저장을 거부해요 (ig-watch 의 cleanText 와 같아요)
-export function cleanText(s: unknown, max = MAX_TEXT): string {
-  const chars = Array.from(String(s ?? "")).slice(0, max).join("");
-  return chars.replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]|\u0000/g, "");
-}
-
-// 웹훅 이벤트 하나를 저장할 메시지로 바꿔요. 저장할 게 없으면 null
-export function toRow(ev: J): Row | null {
-  const user = String(ev?.user ?? "");
-  if (!user) return null;
-  let direction: "in" | "out";
-  if (ev.event === "send") direction = "in";                                  // 고객이 보낸 것
-  else if (ev.event === "echo" && ev.echoedEvent === "send") direction = "out"; // 파트너센터에서 보낸 답
-  else return null;
-  if (ev.textContent) return { user_key: user, direction, kind: "text", body: cleanText(ev.textContent.text) };
-  if (ev.imageContent) return { user_key: user, direction, kind: "image", body: cleanText(ev.imageContent.imageUrl, 500) };
-  if (ev.compositeContent) {
-    const c = ev.compositeContent.compositeList?.[0] ?? {};
-    return { user_key: user, direction, kind: "composite", body: cleanText([c.title, c.description].filter(Boolean).join("\n")) };
-  }
-  return { user_key: user, direction, kind: "other", body: "" };
-}
 
 async function onHook(ev: J) {
   if (ev?.event === "open") {
@@ -88,7 +64,7 @@ async function list(days: number) {
   return { days, keep_days: KEEP_DAYS, waiting: threads.filter((t) => t.waiting).length, threads };
 }
 
-if (import.meta.main) Deno.serve(async (req) => {
+Deno.serve(async (req) => {
   const url = new URL(req.url);
   if (req.method === "POST") {
     if (!HOOK_KEY || url.searchParams.get("k") !== HOOK_KEY) return new Response("forbidden", { status: 403 });
