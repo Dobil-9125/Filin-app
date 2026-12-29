@@ -1,0 +1,34 @@
+# 톡톡 문의 받아 두기 (talk-inbox)
+
+네이버 톡톡 **챗봇 API의 웹훅**으로 FILIN 스토어 톡톡에 들어온 고객 메시지와, 파트너센터에서 우리가 보낸 답(echo)을 받아 표에 넣어요.
+"필린 재고 관리" 프로그램이 `?job=list` 로 읽어서 **답 안 한 문의**를 보여 줘요.
+
+- 자동으로 답을 보내지 않아요. 웹훅에 빈 `200`만 돌려줘요. 답은 지금처럼 톡톡 파트너센터에서 사람이 해요.
+- 네이버 톡톡에는 **지난 대화를 꺼내 오는 API가 없어요.** 웹훅을 켠 뒤에 오는 메시지부터 모여요.
+- 저장하는 것: 톡톡 고객 식별값(이름·번호 아님), 메시지 글(사진은 주소), 시간, 톡톡 버튼을 누른 상품 페이지 주소.
+  고객이 글에 직접 쓴 전화번호·주소는 글 그대로 남아요. **30일 지나면 지워요**(`KEEP_DAYS`).
+
+## 올리는 법 (서울 프로젝트)
+
+1. SQL Editor 에서 `supabase/talk-inbox.sql` 실행.
+2. Edge Functions → Secrets 에 두 값 넣기(아무 긴 글자): `TALK_HOOK_KEY`, `TALK_VIEW_KEY`.
+3. Edge Functions → 새 함수 `talk-inbox` 에 `index.ts` 붙여 넣고 배포. **Verify JWT 끄기.**
+4. 스마트스토어센터에서 **쇼핑챗봇·AI FAQ를 쓰고 있으면 꺼야** 챗봇 API가 동작해요.
+5. 톡톡 파트너센터(partner.talk.naver.com) → FILIN 계정 → 개발자도구 → 챗봇API 설정 → 신청·약관 동의.
+   - Webhook "이벤트 받을 URL": `https://eiojasxqcgfhypzvgdzp.supabase.co/functions/v1/talk-inbox?k=<TALK_HOOK_KEY>` → 등록
+   - Event 선택: `send`, `echo`, `open` 켜기 (`friend`, `leave` 는 꺼도 돼요)
+   - **핸드오버 API 는 켜지 않아요.** 켜면 새 문의가 "챗봇 응대 중"으로 잡혀 파트너센터의 "대기 상담"에 안 뜰 수 있어요.
+   - 보내기 API 인증 키는 만들지 않아도 돼요(우리는 보내지 않아요).
+6. 휴대폰으로 FILIN 톡톡에 "테스트" 한 줄 보내고, 파트너센터에서 평소처럼 답이 되는지와 목록에 둘 다 뜨는지 확인.
+
+## 읽는 법
+
+`GET /functions/v1/talk-inbox?job=list&days=14` (헤더 `x-view-key: <TALK_VIEW_KEY>`, days 1~30)
+
+```json
+{ "ok": true, "days": 14, "keep_days": 30, "waiting": 1,
+  "threads": [ { "user": "abcdef", "user_key": "...", "referer": "https://smartstore.naver.com/filin/products/123",
+                 "last_at": "2026-12-29T02:25:19Z", "waiting": true,
+                 "messages": [ { "dir": "in", "kind": "text", "text": "재고 있나요?", "at": "..." } ] } ] }
+```
+`waiting` = 마지막 말이 고객(답 기다리는 중). `dir`: in = 고객, out = 우리. `kind`: text / image(글 = 사진 주소) / composite / other.
