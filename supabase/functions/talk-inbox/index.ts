@@ -62,16 +62,16 @@ async function changedKeys(after: string): Promise<string[]> {
 async function list(days: number, after = "") {
   const now = Date.now();
   const cursor = new Date(now).toISOString();
-  let keys: string[] | null = null;
+  let only: string[] | null = null;
   if (after && !isNaN(Date.parse(after))) {
-    keys = await changedKeys(after);
-    if (!keys.length) return { days, keep_days: KEEP_DAYS, partial: true, cursor, threads: [] };
+    only = await changedKeys(after);
+    if (!only.length) return { days, keep_days: KEEP_DAYS, partial: true, cursor, threads: [] };
   } else {
     await db.from("talk_messages").delete().lt("created_at", new Date(now - KEEP_DAYS * 864e5).toISOString());
   }
   const since = new Date(now - days * 864e5).toISOString();
   let q = db.from("talk_messages").select("user_key,direction,kind,body,created_at").gte("created_at", since);
-  if (keys) q = q.in("user_key", keys);
+  if (only) q = q.in("user_key", only);
   const { data: msgs, error } = await q.order("created_at").limit(5000);
   if (error) throw new Error(error.message);
   const keys = [...new Set((msgs ?? []).map((m) => m.user_key))];
@@ -89,7 +89,7 @@ async function list(days: number, after = "") {
     const last = t.messages[t.messages.length - 1];
     return { ...t, last_at: last.at, waiting: last.dir === "in" }; // 마지막 말이 고객이면 답 기다리는 중
   }).sort((a, b) => (a.last_at < b.last_at ? 1 : -1));
-  if (keys) return { days, keep_days: KEEP_DAYS, partial: true, cursor, threads };
+  if (only) return { days, keep_days: KEEP_DAYS, partial: true, cursor, threads };
   return { days, keep_days: KEEP_DAYS, cursor, waiting: threads.filter((t) => t.waiting).length, threads };
 }
 
