@@ -1,5 +1,5 @@
 // FILIN 톡톡 문의 받아 두기: 네이버 톡톡 챗봇 API 웹훅으로 고객 메시지와 상담원 답(echo)을 받아 표에 넣어요.
-// 자동으로 답을 보내지 않아요(빈 200만 돌려줘요). 답은 지금처럼 톡톡 파트너센터에서 사람이 해요.
+// 글에는 자동으로 답하지 않아요. 고정 메뉴 버튼(배송·급여 등, parse.ts 의 AUTO)만 정해진 답을 바로 보내요.
 // "필린 재고 관리" 프로그램이 ?job=list 로 읽어서 답 안 한 문의를 보여 줘요.
 // 표는 supabase/talk-inbox.sql 로 만들어요.
 //
@@ -16,8 +16,10 @@
 //        cursor 는 응답의 cursor 값. 늦게 들어온 메시지를 놓치지 않게 5초 겹쳐서 봐요
 //   POST ?job=reply (헤더 x-view-key, 본문 {"user_key","text"}) → 고객에게 답 보내기 (톡톡에는 챗봇이 보낸 것으로 남아요)
 //        보낸 답은 톡톡이 echo 로 다시 알려 줘서 목록에 out 으로 들어와요
+//   POST ?job=menu (헤더 x-view-key, 본문 {"on": true|false}) → 고정 메뉴 켜기 / 지우기
+//   버튼 자동 답은 목록에 auto:true 로 보여요. hold 답(급여량·상담원)은 사람이 답할 때까지 waiting 으로 남아요
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
-import { cleanText, toRow } from "./parse.ts";
+import { MENU, autoReply, cleanText, markAuto, toRow } from "./parse.ts";
 
 const KEEP_DAYS = 30;   // 이보다 오래된 메시지는 지워요(개인정보 오래 안 남기기). 전체 기록은 파트너센터에 있어요
 
@@ -42,8 +44,26 @@ async function onHook(ev: J) {
   }
   const row = toRow(ev);
   if (!row) return;
-  const { error } = await db.from("talk_messages").insert(row);
+  const { error } = await db.from("talk_messages").insert(markAuto(row));
   if (error) console.error("insert", error.message);
+  const text = autoReply(ev);
+  if (text) {
+    const r = await gw({ event: "send", user: row.user_key, textContent: { text } });
+    if (!r.ok) console.error("auto", r.error);
+  }
+}
+
+// 톡톡 보내기 API 로 이벤트 하나 보내기 (답·자동 답·고정 메뉴)
+async function gw(payload: J) {
+  if (!SEND_KEY) return { ok: false, error: "보내기 키(TALK_SEND_KEY)가 아직 없어요" };
+  const r = await fetch("https://gw.talk.naver.com/chatbot/v1/event", {
+    method: "POST",
+    headers: { "Content-Type": "application/json;charset=UTF-8", Authorization: SEND_KEY },
+    body: JSON.stringify(payload),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success !== true) return { ok: false, error: `톡톡이 받지 않았어요 (${r.status} ${j.resultCode ?? ""} ${j.resultMessage ?? ""})`.trim() };
+  return { ok: true };
 }
 
 const OVERLAP_MS = 5000;
@@ -83,11 +103,13 @@ async function list(days: number, after = "") {
   for (const m of msgs ?? []) {
     let t = byUser.get(m.user_key);
     if (!t) byUser.set(m.user_key, t = { user: m.user_key.slice(0, 6), user_key: m.user_key, referer: ref.get(m.user_key) ?? null, messages: [] });
-    t.messages.push({ dir: m.direction, kind: m.kind, text: m.body, at: m.created_at });
+    const auto = m.kind.startsWith("auto");
+    t.messages.push({ dir: m.direction, kind: auto ? "text" : m.kind, text: m.body, at: m.created_at, ...(auto && { auto: true, hold: m.kind === "auto_hold" }) });
   }
   const threads = [...byUser.values()].map((t) => {
     const last = t.messages[t.messages.length - 1];
-    return { ...t, last_at: last.at, waiting: last.dir === "in" }; // 마지막 말이 고객이면 답 기다리는 중
+    const said = t.messages.filter((m: J) => !m.hold).pop() ?? last; // hold 자동 답은 답으로 안 쳐요
+    return { ...t, last_at: last.at, waiting: said.dir === "in" }; // 마지막 말이 고객이면 답 기다리는 중
   }).sort((a, b) => (a.last_at < b.last_at ? 1 : -1));
   if (only) return { days, keep_days: KEEP_DAYS, partial: true, cursor, threads };
   return { days, keep_days: KEEP_DAYS, cursor, waiting: threads.filter((t) => t.waiting).length, threads };
@@ -98,15 +120,7 @@ async function reply(body: J) {
   const text = String(body?.text ?? "").trim();
   if (!user || !text) return { ok: false, error: "받는 사람이나 내용이 비어 있어요" };
   if (Array.from(text).length > MAX_REPLY) return { ok: false, error: `답은 ${MAX_REPLY}자까지 보낼 수 있어요` };
-  if (!SEND_KEY) return { ok: false, error: "보내기 키(TALK_SEND_KEY)가 아직 없어요" };
-  const r = await fetch("https://gw.talk.naver.com/chatbot/v1/event", {
-    method: "POST",
-    headers: { "Content-Type": "application/json;charset=UTF-8", Authorization: SEND_KEY },
-    body: JSON.stringify({ event: "send", user, textContent: { text } }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || j.success !== true) return { ok: false, error: `톡톡이 받지 않았어요 (${r.status} ${j.resultCode ?? ""} ${j.resultMessage ?? ""})`.trim() };
-  return { ok: true };
+  return await gw({ event: "send", user, textContent: { text } });
 }
 
 Deno.serve(async (req) => {
@@ -115,6 +129,14 @@ Deno.serve(async (req) => {
     if (!VIEW_KEY || req.headers.get("x-view-key") !== VIEW_KEY) return Response.json({ ok: false, error: "열쇠가 맞지 않아요" }, { status: 403 });
     try { const res = await reply(await req.json()); return Response.json(res, { status: res.ok ? 200 : 400 }); }
     catch (e) { return Response.json({ ok: false, error: String(e) }, { status: 500 }); }
+  }
+  if (req.method === "POST" && url.searchParams.get("job") === "menu") {
+    if (!VIEW_KEY || req.headers.get("x-view-key") !== VIEW_KEY) return Response.json({ ok: false, error: "열쇠가 맞지 않아요" }, { status: 403 });
+    try {
+      const on = (await req.json())?.on === true; // 빈 목록을 보내면 메뉴가 지워져요
+      const res = await gw({ event: "persistentMenu", menuContent: on ? [{ menus: MENU }] : [] });
+      return Response.json(res, { status: res.ok ? 200 : 400 });
+    } catch (e) { return Response.json({ ok: false, error: String(e) }, { status: 500 }); }
   }
   if (req.method === "POST") {
     if (!HOOK_KEY || url.searchParams.get("k") !== HOOK_KEY) return new Response("forbidden", { status: 403 });
