@@ -5,12 +5,15 @@
 //
 // Edge Function Secrets:
 //   TALK_HOOK_KEY : 웹훅 주소 끝 ?k= 에 붙는 값 (네이버는 서명을 안 줘서 이걸로 우리 웹훅만 받아요)
-//   TALK_VIEW_KEY : 프로그램이 읽을 때 쓰는 열쇠 (헤더 x-view-key)
+//   TALK_VIEW_KEY : 프로그램이 읽고 답할 때 쓰는 열쇠 (헤더 x-view-key)
+//   TALK_SEND_KEY : 톡톡 파트너센터 "보내기 API" Authorization 값 (프로그램에서 답 보낼 때만 필요)
 // "Verify JWT"(JWT 확인)는 꺼서 올려요.
 //
 // 부르는 법:
 //   POST ?k=TALK_HOOK_KEY                       → 톡톡 웹훅 (이벤트 send·echo·open)
 //   GET  ?job=list&days=14 (헤더 x-view-key)     → 대화 목록 (최근 대화부터)
+//   POST ?job=reply (헤더 x-view-key, 본문 {"user_key","text"}) → 고객에게 답 보내기 (톡톡에는 챗봇이 보낸 것으로 남아요)
+//        보낸 답은 톡톡이 echo 로 다시 알려 줘서 목록에 out 으로 들어와요
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 import { cleanText, toRow } from "./parse.ts";
 
@@ -19,6 +22,8 @@ const KEEP_DAYS = 30;   // 이보다 오래된 메시지는 지워요(개인정�
 const db = createClient(Deno.env.get("SUPABASE_URL") ?? "", Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "");
 const HOOK_KEY = Deno.env.get("TALK_HOOK_KEY") ?? "";
 const VIEW_KEY = Deno.env.get("TALK_VIEW_KEY") ?? "";
+const SEND_KEY = Deno.env.get("TALK_SEND_KEY") ?? "";
+const MAX_REPLY = 1000;
 
 // deno-lint-ignore no-explicit-any
 type J = any;
@@ -64,8 +69,29 @@ async function list(days: number) {
   return { days, keep_days: KEEP_DAYS, waiting: threads.filter((t) => t.waiting).length, threads };
 }
 
+async function reply(body: J) {
+  const user = String(body?.user_key ?? "");
+  const text = String(body?.text ?? "").trim();
+  if (!user || !text) return { ok: false, error: "받는 사람이나 내용이 비어 있어요" };
+  if (Array.from(text).length > MAX_REPLY) return { ok: false, error: `답은 ${MAX_REPLY}자까지 보낼 수 있어요` };
+  if (!SEND_KEY) return { ok: false, error: "보내기 키(TALK_SEND_KEY)가 아직 없어요" };
+  const r = await fetch("https://gw.talk.naver.com/chatbot/v1/event", {
+    method: "POST",
+    headers: { "Content-Type": "application/json;charset=UTF-8", Authorization: SEND_KEY },
+    body: JSON.stringify({ event: "send", user, textContent: { text } }),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || j.success !== true) return { ok: false, error: `톡톡이 받지 않았어요 (${r.status} ${j.resultCode ?? ""} ${j.resultMessage ?? ""})`.trim() };
+  return { ok: true };
+}
+
 Deno.serve(async (req) => {
   const url = new URL(req.url);
+  if (req.method === "POST" && url.searchParams.get("job") === "reply") {
+    if (!VIEW_KEY || req.headers.get("x-view-key") !== VIEW_KEY) return Response.json({ ok: false, error: "열쇠가 맞지 않아요" }, { status: 403 });
+    try { const res = await reply(await req.json()); return Response.json(res, { status: res.ok ? 200 : 400 }); }
+    catch (e) { return Response.json({ ok: false, error: String(e) }, { status: 500 }); }
+  }
   if (req.method === "POST") {
     if (!HOOK_KEY || url.searchParams.get("k") !== HOOK_KEY) return new Response("forbidden", { status: 403 });
     try { await onHook(await req.json()); } catch (e) { console.error("hook", String(e)); }
