@@ -12,6 +12,8 @@
 // 부르는 법:
 //   POST ?k=TALK_HOOK_KEY                       → 톡톡 웹훅 (이벤트 send·echo·open)
 //   GET  ?job=list&days=14 (헤더 x-view-key)     → 대화 목록 (최근 대화부터)
+//   GET  ?job=list&days=14&after=<cursor>         → 그 뒤로 바뀐 대화만 (partial:true). 안 바뀌었으면 threads 가 빈 배열
+//        cursor 는 응답의 cursor 값. 늦게 들어온 메시지를 놓치지 않게 5초 겹쳐서 봐요
 //   POST ?job=reply (헤더 x-view-key, 본문 {"user_key","text"}) → 고객에게 답 보내기 (톡톡에는 챗봇이 보낸 것으로 남아요)
 //        보낸 답은 톡톡이 echo 로 다시 알려 줘서 목록에 out 으로 들어와요
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
@@ -44,12 +46,33 @@ async function onHook(ev: J) {
   if (error) console.error("insert", error.message);
 }
 
-async function list(days: number) {
+const OVERLAP_MS = 5000;
+
+// 그 뒤로 메시지가 오거나 톡톡 누른 상품이 바뀐 고객만 골라요. 아무것도 없으면 빈 배열.
+async function changedKeys(after: string): Promise<string[]> {
+  const from = new Date(Date.parse(after) - OVERLAP_MS).toISOString();
+  const [{ data: m, error }, { data: t }] = await Promise.all([
+    db.from("talk_messages").select("user_key").gt("created_at", from).limit(1000),
+    db.from("talk_threads").select("user_key").gt("referer_at", from).limit(1000),
+  ]);
+  if (error) throw new Error(error.message);
+  return [...new Set([...(m ?? []), ...(t ?? [])].map((x: J) => x.user_key))];
+}
+
+async function list(days: number, after = "") {
   const now = Date.now();
-  await db.from("talk_messages").delete().lt("created_at", new Date(now - KEEP_DAYS * 864e5).toISOString());
+  const cursor = new Date(now).toISOString();
+  let keys: string[] | null = null;
+  if (after && !isNaN(Date.parse(after))) {
+    keys = await changedKeys(after);
+    if (!keys.length) return { days, keep_days: KEEP_DAYS, partial: true, cursor, threads: [] };
+  } else {
+    await db.from("talk_messages").delete().lt("created_at", new Date(now - KEEP_DAYS * 864e5).toISOString());
+  }
   const since = new Date(now - days * 864e5).toISOString();
-  const { data: msgs, error } = await db.from("talk_messages")
-    .select("user_key,direction,kind,body,created_at").gte("created_at", since).order("created_at").limit(5000);
+  let q = db.from("talk_messages").select("user_key,direction,kind,body,created_at").gte("created_at", since);
+  if (keys) q = q.in("user_key", keys);
+  const { data: msgs, error } = await q.order("created_at").limit(5000);
   if (error) throw new Error(error.message);
   const keys = [...new Set((msgs ?? []).map((m) => m.user_key))];
   const { data: th } = keys.length
@@ -66,7 +89,8 @@ async function list(days: number) {
     const last = t.messages[t.messages.length - 1];
     return { ...t, last_at: last.at, waiting: last.dir === "in" }; // 마지막 말이 고객이면 답 기다리는 중
   }).sort((a, b) => (a.last_at < b.last_at ? 1 : -1));
-  return { days, keep_days: KEEP_DAYS, waiting: threads.filter((t) => t.waiting).length, threads };
+  if (keys) return { days, keep_days: KEEP_DAYS, partial: true, cursor, threads };
+  return { days, keep_days: KEEP_DAYS, cursor, waiting: threads.filter((t) => t.waiting).length, threads };
 }
 
 async function reply(body: J) {
@@ -100,7 +124,7 @@ Deno.serve(async (req) => {
   if (url.searchParams.get("job") === "list") {
     if (!VIEW_KEY || req.headers.get("x-view-key") !== VIEW_KEY) return Response.json({ ok: false, error: "열쇠가 맞지 않아요" }, { status: 403 });
     const days = Math.min(KEEP_DAYS, Math.max(1, Number(url.searchParams.get("days")) || 14));
-    try { return Response.json({ ok: true, ...(await list(days)) }); }
+    try { return Response.json({ ok: true, ...(await list(days, url.searchParams.get("after") ?? "")) }); }
     catch (e) { return Response.json({ ok: false, error: String(e) }, { status: 500 }); }
   }
   return new Response("not found", { status: 404 });
