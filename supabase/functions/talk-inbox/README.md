@@ -38,3 +38,7 @@
 
 `POST /functions/v1/talk-inbox?job=reply` (헤더 `x-view-key`, 본문 `{"user_key": "...", "text": "..."}`, 1000자까지)
 → `{"ok": true}` 또는 `{"ok": false, "error": "..."}` (400/403/500). 보낸 답은 echo 로 다시 들어와 목록에 `out` 으로 보여요.
+
+### 바뀐 것만 읽기
+
+`GET ...?job=list&days=14&after=<cursor>` — 앞선 응답의 `cursor` 를 넣으면 그 뒤로 메시지가 오거나 톡톡 누른 상품이 바뀐 대화만 `{ "partial": true, "cursor", "threads": [...] }` 로 줘요(대화마다 14일치 전체). 바뀐 게 없으면 `threads` 가 빈 배열이라 응답이 아주 작아요. `waiting` 은 빠지니 프로그램이 합친 목록으로 세요. `after` 없이 부르면 예전과 같아요(옛 프로그램용). 30일 지난 메시지 지우기는 전체 목록일 때만 해요.
