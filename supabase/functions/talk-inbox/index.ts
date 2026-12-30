@@ -30,10 +30,10 @@ type J = any;
 
 async function onHook(ev: J) {
   if (ev?.event === "open") {
-    // 어느 페이지(상품)에서 톡톡을 눌렀는지만 남겨요
+    // 어느 상품 페이지에서 톡톡을 눌렀는지만 남겨요
     const user = String(ev.user ?? "");
     const ref = cleanText(ev.options?.referer ?? "", 500);
-    if (user && ref && ev.options?.inflow === "button") {
+    if (user && ref.includes("/products/") && ev.options?.inflow === "button") { // 알림(push) 등 상품 아닌 곳은 덮어쓰지 않아요
       await db.from("talk_threads").upsert({ user_key: user, referer: ref, referer_at: new Date().toISOString() });
     }
     return;
