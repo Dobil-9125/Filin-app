@@ -9,7 +9,7 @@
 // 부르는 법:
 //   POST ?job=publish (x-post-key) → 시각이 된 승인 글 올리기 (10분마다)
 //   POST ?job=add     (x-post-key) → 확인 전 글 넣기/바꾸기 {id?, account, title, scheduled_at, caption, alt_text?, images:[JPEG base64]}
-//   GET  ?job=check   (x-post-key) → 계정마다 게시 권한·오늘 올린 수 확인 (아무것도 올리지 않아요)
+//   GET  ?job=check   (x-post-key) → 새 계정 번호 채우기 + 계정마다 게시 권한·오늘 올린 수 확인 (아무것도 올리지 않아요)
 //   GET  ?job=list    (x-view-key) → 화면용 목록
 //   POST ?job=approve|hold|save (x-view-key) {id, title?, caption?, alt_text?, scheduled_at?}
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
@@ -40,8 +40,9 @@ async function graph(path: string, token: string, form?: Record<string, string>)
 }
 
 async function account(username: string): Promise<Acc> {
+  // active 는 자동 DM 켜고 끄는 칸이라 보지 않아요. 몽실 사원처럼 DM 없이 게시만 하는 계정은 active 를 꺼 둬요
   const { data, error } = await db.from("ig_dm_accounts").select("access_token, ig_user_id, username")
-    .eq("active", true).eq("username", username).not("ig_user_id", "is", null).limit(1);
+    .eq("username", username).not("ig_user_id", "is", null).limit(1);
   if (error) throw new Error(error.message);
   if (!data?.length) throw new Error(`연결된 계정이 없어요: ${username}`);
   return data[0] as Acc;
@@ -154,15 +155,41 @@ async function add(b: J) {
   return { id: data.id, images: paths.length };
 }
 
+// 사용자 이름만 적어 넣은 줄(ig_user_id 비어 있음)의 계정 번호를 토큰으로 찾아 채워요.
+// 토큰이 여러 계정을 볼 수 있어도 사용자 이름이 같은 계정에만 묶어서, 다른 계정에 올라가지 않게 해요.
+// 자동 DM 과 달리 댓글·DM 알림 구독은 하지 않아요.
+async function fillIds() {
+  const { data } = await db.from("ig_dm_accounts").select("id, access_token, username").is("ig_user_id", null).not("username", "is", null);
+  const out: J[] = [];
+  for (const a of data ?? []) {
+    try {
+      let found: J[] = [];
+      if (a.access_token.startsWith("IG")) {
+        const j = await graph("me?fields=user_id,username", a.access_token);
+        found = [{ id: j.user_id, username: j.username }];
+      } else {
+        const j = await graph("me/accounts?fields=instagram_business_account{id,username}&limit=100", a.access_token);
+        found = (j.data ?? []).map((p: J) => p.instagram_business_account).filter(Boolean);
+      }
+      const hit = found.find((x) => x?.id && x.username === a.username);
+      if (!hit) { out.push({ account: a.username, error: "이 토큰으로는 그 사용자 이름의 계정이 안 보여요" }); continue; }
+      await db.from("ig_dm_accounts").update({ ig_user_id: String(hit.id) }).eq("id", a.id).is("ig_user_id", null);
+      out.push({ account: a.username, ig_user_id: String(hit.id) });
+    } catch (e) { out.push({ account: a.username, error: String(e).slice(0, 300) }); }
+  }
+  return out;
+}
+
 // 계정마다 게시 권한이 있는지만 봐요 (올리지 않아요)
 async function check() {
-  const { data } = await db.from("ig_dm_accounts").select("access_token, ig_user_id, username").eq("active", true).not("ig_user_id", "is", null);
+  const filled = await fillIds();
+  const { data } = await db.from("ig_dm_accounts").select("access_token, ig_user_id, username").not("ig_user_id", "is", null);
   const out: J[] = [];
   for (const a of (data ?? []) as Acc[]) {
     try { out.push({ account: a.username, ...(await graph(`${a.ig_user_id}/content_publishing_limit?fields=config,quota_usage`, a.access_token)) }); }
     catch (e) { out.push({ account: a.username, error: String(e).slice(0, 300) }); }
   }
-  return out;
+  return { filled, accounts: out };
 }
 
 // ---------- 확인 화면 ----------
