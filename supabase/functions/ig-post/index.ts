@@ -8,10 +8,10 @@
 //
 // 부르는 법:
 //   POST ?job=publish (x-post-key) → 시각이 된 승인 글 올리기 (10분마다)
-//   POST ?job=add     (x-post-key) → 확인 전 글 넣기/바꾸기 {id?, account, title, scheduled_at, caption, images:[JPEG base64]}
+//   POST ?job=add     (x-post-key) → 확인 전 글 넣기/바꾸기 {id?, account, title, scheduled_at, caption, alt_text?, images:[JPEG base64]}
 //   GET  ?job=check   (x-post-key) → 계정마다 게시 권한·오늘 올린 수 확인 (아무것도 올리지 않아요)
 //   GET  ?job=list    (x-view-key) → 화면용 목록
-//   POST ?job=approve|hold|save (x-view-key) {id, title?, caption?, scheduled_at?}
+//   POST ?job=approve|hold|save (x-view-key) {id, title?, caption?, alt_text?, scheduled_at?}
 import { createClient } from "npm:@supabase/supabase-js@2.117.3";
 
 const VERSION = "v23.0";
@@ -68,7 +68,10 @@ async function publishOne(p: J) {
 
   let creation: string;
   if (urls.length === 1) {
-    creation = (await graph(`${me}/media`, tok, { image_url: urls[0], caption: p.caption })).id;
+    // alt_text(대체 텍스트)는 메타가 사진 한 장 게시물에만 받아요
+    const form: Record<string, string> = { image_url: urls[0], caption: p.caption };
+    if (p.alt_text) form.alt_text = p.alt_text;
+    creation = (await graph(`${me}/media`, tok, form)).id;
   } else {
     const children: string[] = [];
     for (const u of urls) {
@@ -120,6 +123,7 @@ export function checkPost(b: J): string | null {
   const cap = String(b.caption ?? "");
   if (Array.from(cap).length > 2200) return "본문이 2,200자를 넘어요";
   if ((cap.match(/#[^\s#]+/g) ?? []).length > 30) return "해시태그가 30개를 넘어요";
+  if (Array.from(String(b.alt_text ?? "")).length > 1000) return "대체 텍스트가 1,000자를 넘어요";
   return null;
 }
 const isJpeg = (u: Uint8Array) => u.length > 3 && u[0] === 0xff && u[1] === 0xd8 && u[2] === 0xff;
@@ -143,7 +147,7 @@ async function add(b: J) {
     if (error) throw new Error("저장 " + error.message);
     paths.push(path);
   }
-  const row = { account: b.account, title: String(b.title ?? ""), scheduled_at: b.scheduled_at, caption: String(b.caption ?? ""), images: paths, updated_at: new Date().toISOString() };
+  const row = { account: b.account, title: String(b.title ?? ""), scheduled_at: b.scheduled_at, caption: String(b.caption ?? ""), alt_text: String(b.alt_text ?? ""), images: paths, updated_at: new Date().toISOString() };
   const q = b.id ? db.from("ig_posts").update(row).eq("id", b.id) : db.from("ig_posts").insert({ ...row, status: "draft" });
   const { data, error } = await q.select("id").single();
   if (error) throw new Error(error.message);
@@ -189,10 +193,10 @@ async function act(job: string, b: J) {
     await db.from("ig_posts").update({ status: "draft", approved_at: null, updated_at: now }).eq("id", id).eq("status", "approved");
   } else {
     if (!["draft", "failed", "missed"].includes(p.status)) throw new Error("승인된 글은 먼저 보류한 뒤 고쳐요");
-    const next = { ...p, ...Object.fromEntries(["title", "caption", "scheduled_at"].filter((k) => b[k] !== undefined).map((k) => [k, b[k]])) };
+    const next = { ...p, ...Object.fromEntries(["title", "caption", "alt_text", "scheduled_at"].filter((k) => b[k] !== undefined).map((k) => [k, b[k]])) };
     const bad = checkPost(next);
     if (bad) throw new Error(bad);
-    await db.from("ig_posts").update({ title: next.title, caption: next.caption, scheduled_at: next.scheduled_at, updated_at: now }).eq("id", id);
+    await db.from("ig_posts").update({ title: next.title, caption: next.caption, alt_text: next.alt_text, scheduled_at: next.scheduled_at, updated_at: now }).eq("id", id);
   }
   return { id };
 }

@@ -157,8 +157,10 @@ function card(p) {
       </div>
       <textarea class="cap" aria-label="본문 글">${esc(p.caption)}</textarea>
       <div class="count"></div>
+      ${(p.images || []).length === 1 ? `<label class="muted">대체 텍스트 <textarea class="alt" rows="2" aria-label="대체 텍스트">${esc(p.alt_text || "")}</textarea></label>` : ""}
       <div class="row" style="margin-top:8px"><button class="btn ghost save">고친 것 저장</button><button class="btn approve">승인 (이대로 올리기)</button></div>`
     : `<div style="white-space:pre-wrap;font-size:14px;border-top:1px solid var(--line);padding-top:8px">${esc(p.caption)}</div>
+      ${p.alt_text ? `<div class="muted" style="font-size:13px;margin-top:6px">대체 텍스트: ${esc(p.alt_text)}</div>` : ""}
       <div class="row" style="margin-top:8px">${p.status === "approved" ? `<button class="btn ghost hold">보류 (승인 취소)</button>` : ""}
       ${safeUrl(p.permalink) ? `<a href="${esc(p.permalink)}" target="_blank" rel="noopener">인스타에서 보기</a>` : ""}</div>`}
     ${p.error ? `<div class="err">${esc(p.error)}</div>` : ""}
@@ -177,7 +179,7 @@ function render(posts) {
     const cap = el.querySelector(".cap"), count = el.querySelector(".count");
     const upd = () => { if (count) count.textContent = `${Array.from(cap.value).length} / 2,200자 · 해시태그 ${tags(cap.value)} / 30개`; };
     if (cap) { cap.oninput = upd; upd(); }
-    const fields = () => ({ id, caption: cap.value, title: el.querySelector(".title").value, scheduled_at: fromLocalInput(el.querySelector(".when").value) });
+    const fields = () => ({ id, caption: cap.value, ...(el.querySelector(".alt") ? { alt_text: el.querySelector(".alt").value } : {}), title: el.querySelector(".title").value, scheduled_at: fromLocalInput(el.querySelector(".when").value) });
     const go = async (fn, done) => { msg.textContent = "처리 중…"; msg.className = "msg"; try { await fn(); msg.textContent = done; await refresh(); } catch (e) { msg.textContent = e.message; msg.className = "msg err"; } };
     el.querySelector(".save")?.addEventListener("click", () => go(() => call("save", fields()), "저장했어요"));
     el.querySelector(".approve")?.addEventListener("click", () => go(async () => { await call("save", fields()); await call("approve", { id }); }, "승인했어요"));

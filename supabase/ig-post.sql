@@ -25,6 +25,7 @@ create table if not exists public.ig_posts (
   permalink     text,                            -- 올린 뒤 게시물 주소
   error         text
 );
+alter table public.ig_posts add column if not exists alt_text text not null default '';  -- 대체 텍스트 (사진 한 장 게시물에만 올라가요)
 create index if not exists ig_posts_due_idx on public.ig_posts (status, scheduled_at);
 alter table public.ig_posts enable row level security;   -- 앱·웹에서 직접 못 읽게 잠가요. 서버만 관리자 키로 써요
 
